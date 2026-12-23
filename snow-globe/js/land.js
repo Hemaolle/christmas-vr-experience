@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export const R = 27, K = 60;                                // valley radius, and how much bigger each world is than the one inside it
-export const GLOBE = new THREE.Vector3(0, .8, 0);           // where the little valley's ground sits, on the stump in the square
+export const GLOBE = new THREE.Vector3(0, .95, 0);         // where the little valley's ground sits, on the stump in the square
 export const GLASS = { r: .466, y: .12 };                   // the glass ball, measured from GLOBE
 export const TREE = { x: -6, z: -13, h: 14 }, CRAG = { x: -19, z: -5, r: 6.5, h: 7.5 }, POND = { x: -12.5, z: 9, r: 5, y: -.12 }, SLEIGH = { x: 4, z: 13 }, RIVER = { w: 1.9, y: -.55 };
 export const HOMES = [
@@ -17,7 +17,7 @@ export function random(seed) { return () => { seed = seed + 0x6d2b79f5 | 0; let 
 const roll = (x, z) => .55 * Math.sin(x * .31 + 1.3) * Math.cos(z * .27) + .28 * Math.sin(x * .67 + z * .53) + .1 * Math.sin(z * 1.3 - x * .9);
 function rough(x, z) {
   const r = Math.hypot(x, z), dr = Math.abs(riverSide(x, z)), calm = ss(2.2, 6.5, dr);
-  let h = roll(x, z) * .55 * ss(3, 9, r) * calm + ss(18, R, r) * (2 + roll(x * .7, z * .7 + 4)) * calm;
+  let h = roll(x, z) * .55 * ss(3, 9, r) * calm + ss(18, R, r) * (.9 + roll(x * .7, z * .7 + 4)) * calm;
   const c = Math.hypot(x - CRAG.x, z - CRAG.z), edge = CRAG.r * (1 + .14 * Math.sin(Math.atan2(z - CRAG.z, x - CRAG.x) * 5 + 1)); if (c < edge) h += CRAG.h * (.55 * ss(edge, edge * .62, c) + .45 * ss(edge * .62, edge * .26, c));
   return h;
 }
@@ -73,5 +73,17 @@ export function pondGeometry() {
 }
 function finish(pos, nor, uv, idx) { const g = new THREE.BufferGeometry(), n = pos.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setIndex(idx); return g; }
 
+/** Frost ferns that creep up the inside of the glass from its foot. Drawn once. Red: frost, green: the reflection of a window. */
+export function frostTexture() {
+  const W = 2048, H = 512, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), rnd = random(41); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  const fern = (x, y, a, len, w, depth) => { const n = Math.max(4, len / 9 | 0); for (let i = 0; i < n; i++) { const x2 = x + Math.cos(a) * len / n, y2 = y + Math.sin(a) * len / n, k = 1 - i / n; g.strokeStyle = `rgba(${90 + 120 * k | 0},0,0,${.35 + .5 * k})`; g.lineWidth = w * (.35 + .65 * k); for (const o of [0, -W, W]) { g.beginPath(); g.moveTo(x + o, y); g.lineTo(x2 + o, y2); g.stroke(); } if (depth && i) for (const s of [-1, 1]) fern(x2, y2, a + s * (.85 + rnd() * .2), len * .42 * k * (.7 + rnd() * .5), w * .6, depth - 1); x = x2; y = y2; a += (rnd() - .5) * .16; } };
+  for (let i = 0; i < 74; i++) { const tall = rnd(); fern(i / 74 * W + rnd() * 20, H, -Math.PI / 2 + (rnd() - .5) * .9, 60 + tall * tall * 170, 3.4, 2); }
+  const haze = g.createLinearGradient(0, H, 0, H * .55); haze.addColorStop(0, 'rgba(120,0,0,1)'); haze.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = haze; g.fillRect(0, 0, W, H);
+  // four panes of light, bent by the glass, on two sides
+  for (const [u, v] of [[.645, .34], [.13, .36]]) for (const i of [0, 1]) for (const j of [0, 1]) { const w = 62, h = 58, x = u * W + i * (w + 9) + j * 7, y = v * H + j * (h + 8) - i * 6; g.fillStyle = `rgba(0,${150 - j * 45},0,1)`; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y - 7, x + w, y - 6); g.lineTo(x + w + 5, y + h - 5); g.quadraticCurveTo(x + w / 2, y + h - 6, x + 5, y + h); g.closePath(); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+
 /** Solid things you walk around. */
-export const SOLID = [...HOMES.map(h => ({ x: h.x, z: h.z, r: 2.9 })), { x: 0, z: 0, r: .92 }, { ...TREE, r: 1.2 }, { ...SLEIGH, r: 1.5 }, ...TREES.map(t => ({ x: t.x, z: t.z, r: .45 })), ...LAMPS.map(([x, z]) => ({ x, z, r: .15 })), ...BENCHES.map(([x, z]) => ({ x, z, r: .6 }))];
+export const STUMP = { x: 0, z: 0, r: .92 };
+export const SOLID = [...HOMES.map(h => ({ x: h.x, z: h.z, r: 2.9 })), STUMP, { ...TREE, r: 1.2 }, { ...SLEIGH, r: 1.5 }, ...TREES.map(t => ({ x: t.x, z: t.z, r: .45 })), ...LAMPS.map(([x, z]) => ({ x, z, r: .15 })), ...BENCHES.map(([x, z]) => ({ x, z, r: .6 }))];

@@ -50,7 +50,9 @@ const fragmentShader = `${SKY}
 uniform vec3 uAir,uFloor; uniform float uTime,uLevel; uniform sampler2D uMap,uShade,uSwept;
 varying vec3 vC,vN,vP; varying vec2 vUv; varying float vG,vPool;
 void main(){ vec3 to=vP-cameraPosition; float d=length(to); vec3 v=to/d;
+#ifndef STILL
   if(uLevel>1.5 && d<9.){ if(hash(floor(gl_FragCoord.xy))>smoothstep(2.5,9.,d)) discard; }   // a giant hand never blinds you
+#endif
   vec3 n=normalize(vN), base=vC; float shade=1.;
 #ifdef LAND
   base=texture2D(uMap,vUv).rgb; shade=texture2D(uShade,vUv).r;
@@ -70,7 +72,7 @@ void main(){ vec3 to=vP-cameraPosition; float d=length(to); vec3 v=to/d;
 #endif
   if(uLevel<1.5) c+=pow(1.-max(dot(-v,n),0.),3.)*.22*uAir*base;
   c=mix(c,vC*vec3(1.55,1.15,.72)+vec3(.24,.10,.01),vG);
-  float h=0.; if(uLevel>.5) h=(1.-exp(-d*.0075))*(1.+uStorm); if(uLevel>1.5){ h=mix(.42,.84,smoothstep(60.,1700.,d)); h=mix(1.,h,smoothstep(-48.,150.,vP.y)*.75+.25*smoothstep(400.,0.,d)); h=mix(h,h*.55,vG); }
+  float h=0.; if(uLevel>.5) h=(1.-exp(-d*.0075))*(1.+uStorm); if(uLevel>1.5){ h=mix(.42,.84,smoothstep(60.,1700.,d)); h=mix(1.,h,smoothstep(-48.,150.,vP.y)*.75+.25*smoothstep(400.,0.,d)); h=mix(h,h*.55,vG)*mix(.12,1.,smoothstep(5.,90.,d)); }
   c=mix(c,sky(normalize(vec3(v.x,max(v.y,.02),v.z))),clamp(h,0.,1.));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
@@ -79,7 +81,7 @@ void main(){ vec3 to=vP-cameraPosition; float d=length(to); vec3 v=to/d;
 
 /** The same paint for the tiny, the life-size and the giant valley. */
 export function paint(kind) {
-  return [0, 1, 2].map(level => new THREE.ShaderMaterial({ uniforms: { ...U, uLevel: { value: level } }, defines: kind ? { [kind]: 1 } : {}, vertexColors: true, vertexShader, fragmentShader, side: kind ? THREE.DoubleSide : THREE.FrontSide }));
+  return [0, 1, 2].map(level => new THREE.ShaderMaterial({ uniforms: { ...U, uLevel: { value: level } }, defines: kind ? { [kind]: 1 } : {}, vertexColors: true, vertexShader, fragmentShader, side: kind && kind !== 'STILL' ? THREE.DoubleSide : THREE.FrontSide }));
 }
 
 export function skyDome() {
@@ -100,11 +102,24 @@ export function glassMaterial() {
     }` });
 }
 
+/** The glass around you. From the middle of a ball its edge can't be seen, so frost, a film of light and a bent window show where it is. */
+export function outerGlass(geo, glass, scale, frost, strength) {
+  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...U, uFrost: { value: frost }, uIn: { value: strength } }, side: strength === 1 ? THREE.BackSide : THREE.DoubleSide, transparent: true, depthWrite: false,
+    vertexShader: 'varying vec3 vN; void main(){ vN=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `${SKY} uniform vec3 uAir; uniform sampler2D uFrost; uniform float uIn; varying vec3 vN; void main(){ vec3 n=normalize(vN); float e=asin(clamp(n.y,-1.,1.)), v=(e+.26)/1.35, u=atan(n.z,n.x)/6.28318;
+      vec2 du=vec2(dFdx(u),dFdy(u)); if(abs(du.x)>.5) du.x=0.; if(abs(du.y)>.5) du.y=0.; vec4 t=v<1.?textureGrad(uFrost,vec2(u,v),vec2(du.x,dFdx(v)),vec2(du.y,dFdy(v))):vec4(0.);
+      float film=(.05+.22*smoothstep(.75,0.,v))*step(.99,uIn), window=t.g*.62*mix(1.,.55,uDusk), frosty=t.r*.8*smoothstep(1.,.55,v); float a=clamp(max(film,max(frosty,window))+film*.5,0.,.92)*uIn;
+      vec3 c=mix(uAir*.55+uLow*.62,uSunC*.35+vec3(.72,.76,.82)*mix(1.,.55,uDusk),step(film,frosty)); c=mix(c,uLow*.6+vec3(.42),step(.02,window-frosty)); gl_FragColor=vec4(c,a);
+      #include <colorspace_fragment>
+    }` })); m.scale.setScalar(scale); m.position.y = glass.y * scale; m.renderOrder = 2; m.frustumCulled = false; return m;
+}
+
 // ---------- everything that drifts: snow, smoke, snow thrown up by a landing, and the lights at the end ----------
-const dots = (attrs, n, vs, colour, blending) => { const g = new THREE.BufferGeometry(); for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s), s));
-  return { g, make: (scale, min) => { const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { ...U, uK: { value: scale }, uMin: { value: min } }, transparent: true, depthWrite: false, blending,
-    vertexShader: `uniform float uTime,uStorm,uPx,uK,uMin,uLit[10]; uniform vec3 uAir,uSunC,uLow; varying vec4 vQ; void main(){ ${vs} vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=vis<=0.?0.:clamp(uPx*size*uK/max(.02,-mv.z),uMin,150.); if(vis<=0.) gl_Position=vec4(2.,2.,2.,1.); vQ=vec4(${colour},vis); }`,
-    fragmentShader: `varying vec4 vQ; void main(){ float r=length(gl_PointCoord*2.-1.); if(r>1.) discard; gl_FragColor=vec4(vQ.rgb,vQ.a*smoothstep(1.,.2,r));
+// Drawn as small squares and not as points: a headset drops a whole point when its middle leaves one eye's view.
+const dots = (attrs, n, vs, colour, blending) => { const g = new THREE.InstancedBufferGeometry(); g.instanceCount = n; g.setAttribute('corner', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * s), s));
+  return { g, make: (scale, min) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uK: { value: scale }, uMin: { value: min } }, transparent: true, depthWrite: false, blending,
+    vertexShader: `attribute vec2 corner; uniform float uTime,uStorm,uPx,uK,uMin,uLit[10]; uniform vec3 uAir,uSunC,uLow; varying vec4 vQ; varying vec2 vAt; void main(){ ${vs} vec4 mv=modelViewMatrix*vec4(p,1.); float px=max(.02,-mv.z)/uPx; mv.xy+=corner*.5*clamp(size*uK,uMin*px,150.*px); gl_Position=projectionMatrix*mv; if(vis<=0.) gl_Position=vec4(2.,2.,2.,1.); vAt=corner; vQ=vec4(${colour},vis); }`,
+    fragmentShader: `varying vec4 vQ; varying vec2 vAt; void main(){ float r=length(vAt); if(r>1.) discard; gl_FragColor=vec4(vQ.rgb,vQ.a*smoothstep(1.,.2,r));
       #include <colorspace_fragment>
     }` })); m.frustumCulled = false; m.renderOrder = 3; return m; } }; };
 

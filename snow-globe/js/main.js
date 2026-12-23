@@ -2,8 +2,8 @@
 // valley stands in a globe of its own. One rule covers everything: a thing you hold is drawn three
 // times, 60 times smaller and 60 times bigger, and letting go inside the glass moves it one world down.
 import * as THREE from 'three';
-import { U, LIT, paint, setDusk, skyDome, glassMaterial, snowfall, chimneySmoke, bursts } from './paint.js';
-import { R, K, GLOBE, GLASS, TREE, CRAG, POND, SLEIGH, RIVER, HOMES, SOLID, riverX, riverSide, height, surface, ss, random, paintGround, landGeometry, riverGeometry, pondGeometry } from './land.js';
+import { U, LIT, paint, setDusk, skyDome, glassMaterial, outerGlass, snowfall, chimneySmoke, bursts } from './paint.js';
+import { R, K, GLOBE, GLASS, TREE, CRAG, POND, SLEIGH, RIVER, HOMES, SOLID, STUMP, riverX, riverSide, height, surface, ss, random, paintGround, frostTexture, landGeometry, riverGeometry, pondGeometry } from './land.js';
 import * as models from './models.js';
 import { Sound } from './sound.js';
 
@@ -23,23 +23,25 @@ const felt = paint(), landMat = paint('LAND'), waterMat = paint('WATER'), iceMat
 /** One object, present in all three worlds. */
 class Thing {
   constructor(geo, mats = felt, shown = [1, 1, 1]) { this.position = V(); this.quaternion = new THREE.Quaternion(); this.scale = 1; this.visible = true; this.shown = shown; this.m = worlds.map((w, i) => { if (!shown[i]) return null; const m = geo.isInstanced ? geo.make(mats[i]) : new THREE.Mesh(geo, mats[i]); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = i - 3; w.add(m); return m; }); }
-  apply() { mat.compose(this.position, this.quaternion, scl.setScalar(this.scale)); for (const m of this.m) if (m) { m.visible = this.visible; if (this.visible) { m.matrix.copy(mat); m.matrixWorldNeedsUpdate = true; } } }
+  apply() { mat.compose(this.position, this.quaternion, scl.setScalar(this.scale)); this.m.forEach(m => { if (!m) return; m.visible = this.visible; if (m.visible) { m.matrix.copy(mat); m.matrixWorldNeedsUpdate = true; } }); }
 }
 const mat = new THREE.Matrix4(), scl = V(), t1 = V(), t2 = V(), t3 = V(), q1 = new THREE.Quaternion();
 
 const ground = paintGround(); U.uMap.value = ground.map; U.uShade.value = ground.shade;
 const sweptN = 64, swept = new THREE.DataTexture(new Uint8Array(sweptN * sweptN), sweptN, sweptN, THREE.RedFormat); swept.magFilter = swept.minFilter = THREE.LinearFilter; swept.needsUpdate = true; U.uSwept.value = swept;
-const built = models.valley(), still = [new Thing(built.geometry), new Thing(landGeometry(), landMat), new Thing(riverGeometry(), waterMat), new Thing(pondGeometry(), iceMat)]; still.forEach(t => t.apply());
+const built = models.valley(), still = [new Thing(built.geometry, paint('STILL')), new Thing(landGeometry(), landMat), new Thing(riverGeometry(), waterMat), new Thing(pondGeometry(), iceMat)]; still.forEach(t => t.apply());
 HOMES.forEach((h, i) => U.uHomes.value[i].set(h.x, h.z, 1)); U.uHomes.value[7].set(TREE.x, TREE.z, 1.3);
 small.add(new THREE.Mesh(models.hintOfValley(), felt[0]));
 scene.add(skyDome()); { const n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, y = .1 + .9 * rnd(), r = Math.sqrt(1 - y * y); p.set([Math.cos(a) * r * 2900, y * 2900, Math.sin(a) * r * 2900], i * 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); var stars = new THREE.Points(g, new THREE.PointsMaterial({ color: '#dfe6ff', size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false })); stars.frustumCulled = false; scene.add(stars); }
 const glassMat = glassMaterial(), glass = new THREE.Mesh(new THREE.SphereGeometry(GLASS.r, 48, 32, 0, Math.PI * 2, 0, Math.PI - Math.acos(GLASS.y / GLASS.r)), glassMat); glass.position.copy(GLOBE); glass.position.y += GLASS.y; glass.renderOrder = 6; scene.add(glass);
-{ const g = glass.clone(); small.add(g); }
+small.add(glass.clone());
+const frost = frostTexture(); life.add(outerGlass(glass.geometry, GLASS, K, frost, 1)); { const g = outerGlass(glass.geometry, GLASS, 1, frost, .3); g.position.add(GLOBE); g.renderOrder = 5; scene.add(g); } // the glass around you, and the same frost and window light on the little one
+
 const flakes = snowfall(1500, R, 33, rnd), smoke = chimneySmoke(built.tops), puffs = bursts(900, rnd); for (const d of [flakes, smoke, puffs]) { life.add(d.make(1, 1.4)); small.add(d.make(1 / K, d === flakes ? 1.3 : .6)); }
 
 // ---------- hands and you ----------
 const MINE = '#2f7f86', THEIRS = '#b8323a';
-function makeMitten(colour, s, life = 1) { const g = models.mitten(colour, s); return { s, palm: new Thing(g.palm, felt, [1, life, 1]), thumb: new Thing(g.thumb, felt, [1, life, 1]), arm: new Thing(models.sleeve(colour), felt, [1, 0, 1]), pinch: 0 }; }
+function makeMitten(colour, s, mine = 1) { const g = models.mitten(colour, s); return { s, palm: new Thing(g.palm), thumb: new Thing(g.thumb), arm: new Thing(models.sleeve(colour), felt, [1, 1 - mine, 1]), pinch: 0 }; }
 function poseMitten(m, p, q, scale, shoulder) { // p is the point between thumb and finger
   const open = 1 - m.pinch, back = t1.set(0, .012, .112).multiplyScalar(scale).applyQuaternion(q).add(p); m.palm.position.copy(back); m.palm.quaternion.copy(q); m.palm.scale = scale;
   m.thumb.position.copy(t2.set(m.s * .030, -.012, -.022).multiplyScalar(scale).applyQuaternion(q).add(back)); m.thumb.quaternion.copy(q).multiply(q1.setFromEuler(new THREE.Euler(-.12 - .1 * open, -m.s * (.05 + .75 * open), 0))); m.thumb.scale = scale;
@@ -54,7 +56,7 @@ const items = [], ringY = GLOBE.y - .025, ring = (deg, r = .562) => V(Math.sin(d
 function item(name, geo, deg, o = {}) { const t = new Thing(geo); return Object.assign(t, { kind: 'item', name, home: ring(deg), homeYaw: (o.yaw ?? 0) + deg * Math.PI / 180, inside: false, held: null, vy: 0, resting: true, r: .03, mid: .02, sink: .06, big: 2, ...o }); }
 for (const [n, d, o] of [['log', 0, { yaw: Math.PI / 2, r: .02, mid: .008, half: .095, big: 6, sink: .55 }], ['candle', 34, { mid: .055, big: 1.4, half: 0 }], ['star', -31, { mid: .021, big: 1.5 }], ['duck', 62, { yaw: 2.6, big: 1.4 }], ['gingerbread', -56, { mid: .036, big: 1.6 }], ['cane', 92, { mid: .045 }], ['bauble', -84, { mid: .017 }], ['cone', 118, { mid: .022 }]]) items.push(item(n, models.things[n](), d, o));
 const byName = Object.fromEntries(items.map(i => [i.name, i])); for (const i of items) { i.position.copy(i.home); i.quaternion.setFromAxisAngle(UP, i.homeYaw); }
-function makePresent(name, c, r, deg) { const g = models.present(c, r), p = item(name, g.box, deg, { mid: .025, big: 2, sink: .05 }); p.lid = new Thing(g.lid); p.open = 0; p.visible = false; p.position.copy(p.home); p.quaternion.setFromAxisAngle(UP, p.homeYaw); items.push(p); return p; }
+function makePresent(name, c, r, deg) { const g = models.present(c, r), p = item(name, g.box, deg, { mid: .025, big: 2, sink: .05 }); p.lid = Object.assign(new Thing(g.lid), { kind: 'lid' }); p.open = 0; p.visible = false; p.position.copy(p.home); p.quaternion.setFromAxisAngle(UP, p.homeYaw); items.push(p); return p; }
 const gift = makePresent('gift', '#2f7f86', '#f3ead8', 14), reply = makePresent('reply', '#b8323a', '#f0c45c', 180); gift.home.copy(ring(0)); gift.position.copy(gift.home);
 const deer = Object.assign(new Thing(models.reindeer()), { kind: 'deer', name: 'deer', inside: true, held: null, vy: 0, mid: 1.4, r: 2, big: 1.6, scale: 1, yaw: 2.2, look: 0 }); deer.position.set(CRAG.x + .2, height(CRAG.x + .2, CRAG.z), CRAG.z);
 
@@ -71,7 +73,8 @@ const panOf = p => { const d = t1.copy(p).sub(eye); d.y = 0; d.normalize(); retu
 function wish(k) { if (done[k]) return; done[k] = true; sound.shimmer(); cheer(); for (const h of hands) buzz(h, .5, 120); if (count() === 5) setTimeout(() => { gift.visible = true; puffs.spark(t1.copy(gift.home), .12, 40); sound.shimmer(); }, test ? 50 : 3500); }
 function cheer(near) { let n = 0; for (const f of folk) if (!f.held && (!near || Math.hypot(f.position.x - near.x, f.position.z - near.z) < 9)) { f.hopV = 3 + rnd() * 1.5; if (n++ < 3) setTimeout(() => sound.voice(panOf(f.position), 1), rnd() * 500); } }
 
-const eye = V(0, 1.6, 1.15), look = { yaw: 0, pitch: -.62 }, headQ = new THREE.Quaternion(), fwd = V(); const yaw = () => Math.atan2(-fwd.x, -fwd.z);
+const NEAR = .74, BACK = 1.15, stand = () => inXR() ? NEAR : BACK; // how far from the middle of the globe you stand: in a headset, close enough to reach without a step
+const eye = V(0, 1.6, BACK), look = { yaw: 0, pitch: -.62 }, headQ = new THREE.Quaternion(), fwd = V(); const yaw = () => Math.atan2(-fwd.x, -fwd.z);
 function level(t, y) { t.quaternion.setFromAxisAngle(UP, y); } const yawOf = q => { t3.set(0, 0, -1).applyQuaternion(q); if (Math.hypot(t3.x, t3.z) < .2) t3.set(0, 1, 0).applyQuaternion(q); return Math.atan2(-t3.x, -t3.z); };
 
 /** Where a big thing may come down: on land inside the glass, never on top of you or the stump. */
@@ -120,12 +123,13 @@ function landed(o) {
 
 // ---------- travelling and walking ----------
 const veil = new THREE.Mesh(new THREE.SphereGeometry(.3, 12, 8), new THREE.MeshBasicMaterial({ color: '#f3f1f7', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); veil.renderOrder = 50; veil.visible = false; camera.add(veil); let trip = null;
-function travel(p, yawTo) { p = p.clone(); const r = Math.hypot(p.x, p.z); if (r > 24.5) { p.x *= 24.5 / r; p.z *= 24.5 / r; } for (const s of SOLID) push(p, s, .4); p.x = drySide(p.x, p.z); trip = { p, t: 0, yawTo }; sound.dip(true); }
+function travel(p, yawTo) { p = p.clone(); const r = Math.hypot(p.x, p.z); if (r > 24.5) { p.x *= 24.5 / r; p.z *= 24.5 / r; } for (const s of SOLID) if (s !== STUMP) push(p, s, .4); push(p, STUMP, stand() - STUMP.r); p.x = drySide(p.x, p.z); trip = { p, t: 0, yawTo }; sound.dip(true); }
 function moveTo(x, z) { t1.set(0, 0, 0); if (inXR()) t1.copy(eye).sub(rig.position); rig.position.x = x - t1.x; rig.position.z = z - t1.z; rig.position.y = footing(x, z); eye.x = x; eye.z = z; }
-const home = () => { if (Math.hypot(eye.x, eye.z) > 1.9) travel(V(0, 0, 1.15), 0); };
+/** Back to the globe. If you are already there, step up to it on the side where you are. */
+const home = () => { const near = Math.hypot(eye.x, eye.z) < 2.2, a = near ? Math.atan2(eye.x, eye.z) : 0; if (!near || inXR()) travel(V(Math.sin(a) * stand(), 0, Math.cos(a) * stand()), a); };
 let stride = 0;
 function walk(dx, dz) {
-  const p = V(eye.x + dx, 0, eye.z + dz); for (const s of SOLID) push(p, s, .32); const r = Math.hypot(p.x, p.z); if (r > 25.6) { p.x *= 25.6 / r; p.z *= 25.6 / r; } for (const i of items) if (i.inside && i.resting && !i.placed && i !== byName.log) push(p, { x: i.position.x, z: i.position.z, r: i.big * .62 }, .3);
+  const p = V(eye.x + dx, 0, eye.z + dz); for (const s of SOLID) push(p, s, s === STUMP && inXR() ? .6 - STUMP.r : .32); const r = Math.hypot(p.x, p.z); if (r > 25.6) { p.x *= 25.6 / r; p.z *= 25.6 / r; } for (const i of items) if (i.inside && i.resting && !i.placed && i !== byName.log) push(p, { x: i.position.x, z: i.position.z, r: i.big * .62 }, .3);
   const wet = (x, z) => Math.abs(riverSide(x, z)) < RIVER.w + .25 && !onBridge(x, z), h0 = footing(eye.x, eye.z), bad = (x, z) => (wet(x, z) && !wet(eye.x, eye.z)) || (footing(x, z) - h0) > .055 + 1.25 * Math.hypot(x - eye.x, z - eye.z);
   if (bad(p.x, p.z)) { if (!bad(p.x, eye.z)) p.z = eye.z; else if (!bad(eye.x, p.z)) p.x = eye.x; else return; } const d = Math.hypot(p.x - eye.x, p.z - eye.z); rig.position.x += p.x - eye.x; rig.position.z += p.z - eye.z; eye.x = p.x; eye.z = p.z; stride += d; if (stride > .85) { stride = 0; sound.step(onBridge(p.x, p.z) ? .3 : 1); if (onBridge(p.x, p.z)) sound.tap(); }
 }
@@ -151,21 +155,28 @@ function gather(f) { const a = (f.i / 8) * 6.283 + .4, r = 4 + (f.i % 2) * .8, g
 
 function wishes(dt) {
   // a candle flame near a window
-  const c = byName.candle; if (c.held) { t1.set(0, .115, 0).applyQuaternion(c.quaternion).add(c.position); if (inGlass(t1)) { toLife(t1, t1); HOMES.forEach((h, i) => { if (!lit[i] && Math.hypot(t1.x - h.x, t1.z - h.z) < 3.4 && t1.y < height(h.x, h.z) + (c.held?.screen ? 12 : 8.5)) { lit[i] = true; sound.light(panOf(V(h.x, 0, h.z))); buzz(c.held, .6, 60); puffs.spark(built.tops[i], 1.6, 24); if (lit.every(Boolean)) wish('candle'); } }); } }
+  const c = byName.candle; if (c.held) { t1.set(0, .115, 0).applyQuaternion(c.quaternion).add(c.position); if (inGlass(t1)) { toLife(t1, t1); HOMES.forEach((h, i) => { if (!lit[i] && Math.hypot(t1.x - h.x, t1.z - h.z) < (c.held?.screen ? 4.4 : 3.4) && t1.y < height(h.x, h.z) + (c.held?.screen ? 15 : 8.5)) { lit[i] = true; sound.light(panOf(V(h.x, 0, h.z))); buzz(c.held, .6, 60); puffs.spark(built.tops[i], 1.6, 24); if (lit.every(Boolean)) wish('candle'); } }); } }
   lit.forEach((on, i) => { const u = U.uLit.value; u[i] += ((on ? 1 + .06 * Math.sin(time * 7 + i * 2) : 0) - u[i]) * Math.min(1, dt * 2.5); }); treeLight += ((byName.star.placed && !byName.star.held ? 1 : 0) - treeLight) * Math.min(1, dt * 1.2); U.uLit.value[LIT.tree] = treeLight;
   // fingers on the snowed-over pond
-  let b = 0; if (brushed < 1) for (const h of hands) { if (!h.on || h.held) continue; const p = toLife(h.tip, V()), x = p.x - POND.x, z = p.z - POND.z; if (Math.hypot(x, z) < POND.r + .6 && p.y < 2.4 && p.y > -4) { const d = h.tip.distanceTo(h.was); if (d > .0004) { b = Math.min(1, d / dt / .25); wipe(x, z, 1.35); if (rnd() < .4) puffs.snow(t1.set(p.x, POND.y, p.z), .8, 5); if (rnd() < .2) buzz(h, .25, 15); } } }
+  let b = 0; if (brushed < 1) for (const h of hands) { if (!h.on || h.held) continue; const p = toLife(h.tip, V()), x = p.x - POND.x, z = p.z - POND.z; if (Math.hypot(x, z) < POND.r + .6 && p.y < 2.4 && p.y > -4) { const d = h.tip.distanceTo(h.was); if (d > .0004 && !h.skip) { b = Math.min(1, d / dt / .25); wipe(x, z, 1.35); if (rnd() < .4) puffs.snow(t1.set(p.x, POND.y, p.z), .8, 5); if (rnd() < .2) buzz(h, .25, 15); } } }
   brush += (b - brush) * Math.min(1, dt * 9);
 }
 function wipe(x, z, r) { const w = 2 * (POND.r + .3), d = swept.image.data, k = sweptN / w; for (let j = 0; j < sweptN; j++) for (let i = 0; i < sweptN; i++) { const px = (i + .5) / k - w / 2, pz = (j + .5) / k - w / 2, e = Math.hypot(px - x, pz - z); if (e < r) d[j * sweptN + i] = Math.max(d[j * sweptN + i], 255 * Math.min(1, (r - e) / .5)); } swept.needsUpdate = true; let on = 0, all = 0; for (let j = 0; j < sweptN; j++) for (let i = 0; i < sweptN; i++) { if (Math.hypot((i + .5) / k - w / 2, (j + .5) / k - w / 2) < POND.r - .3) { all++; if (d[j * sweptN + i] > 128) on++; } } brushed = on / all; if (brushed > .72 && !done.pond) { brushed = 1; for (let i = 0; i < d.length; i++) d[i] = 255; for (const i of [1, 2, 3]) { folk[i].skate = true; folk[i].path = [V(POND.x + 3.4, 0, POND.z - 2 + i)]; } wish('pond'); } }
 
 // ---------- the ending: someone is looking after your valley too ----------
-const other = makeMitten(THEIRS, 1, 1), otherP = V(), otherQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.15, -.5, 0, 'YXZ')); other.palm.visible = false; const spot = V(); let otherArm;
-{ const arm = new Thing(models.sleeve(THEIRS)); otherArm = arm; other.arm.m.forEach(m => m && m.removeFromParent()); other.arm = arm; arm.visible = false; arm.apply(); }
+const other = makeMitten(THEIRS, 1, 0), otherP = V(), otherQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.15, -.5, 0, 'YXZ')); other.palm.visible = false; other.arm.visible = false; other.arm.apply(); const spot = V();
+/** Where the red present comes down: in front of you if there is room for it and for its lid, otherwise the nearest place to that. */
+function landing() {
+  const a = Math.atan2(fwd.z, fwd.x); let best = [-4.6, 6.4], score = -99;
+  for (let i = 0; i < 24; i++) for (const r of [6, 5, 7.5, 9]) { const b = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .27, x = eye.x + Math.cos(a + b) * r, z = eye.z + Math.sin(a + b) * r;
+    if (Math.hypot(x, z) > 23 || Math.hypot(x, z) < 4.2 || Math.abs(riverSide(x, z)) < 4.4 || Math.hypot(x - POND.x, z - POND.z) < 6.6 || Math.hypot(x - CRAG.x, z - CRAG.z) < CRAG.r + 1 || !SOLID.every(s => Math.hypot(s.x - x, s.z - z) > s.r + 1.7) || !items.every(o => !o.inside || o.placed || Math.hypot(o.position.x - x, o.position.z - z) > o.big + 2)) continue;
+    const room = lidSide({ x, z }, .5).room, k = Math.min(room, 2) * 10 - Math.abs(b) - Math.abs(r - 6) * .3; if (k > score) { score = k; best = [x, z]; } }
+  return best;
+}
 function finish(dt) {
   if (ending < 0) return; const was = ending; ending += dt; const cross = t => was < t && ending >= t;
   if (cross(.4)) { cheer(); folk.forEach(f => { if (!f.held) gather(f); }); }
-  if (cross(5)) { sound.rumble(5); storm = 1; for (const h of hands) buzz(h, .5, 900); let a = Math.atan2(fwd.z, fwd.x), best = null; for (let i = 0; i < 24 && !best; i++) { const b = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .27, x = eye.x + Math.cos(b) * 6, z = eye.z + Math.sin(b) * 6; if (Math.hypot(x, z) < 23 && Math.abs(riverSide(x, z)) > 4.4 && SOLID.every(s => Math.hypot(s.x - x, s.z - z) > s.r + 2) && items.every(o => !o.inside || o.placed || Math.hypot(o.position.x - x, o.position.z - z) > o.big + 2) && Math.hypot(x - POND.x, z - POND.z) > 6.6) best = [x, z]; } best ||= [-2.6, 3.6]; spot.set(best[0], surface(...best), best[1]); reply.visible = true; reply.taken = true; reply.inside = true; reply.scale = K; reply.resting = true; other.palm.visible = true; }
+  if (cross(5)) { sound.rumble(5); storm = 1; for (const h of hands) buzz(h, .5, 900); const best = landing(); spot.set(best[0], surface(...best), best[1]); reply.visible = true; reply.taken = true; reply.inside = true; reply.scale = K; reply.resting = true; other.palm.visible = true; }
   if (ending > 5 && ending < 19) {
     const down = ss(5, 11, ending), up = ss(12.2, 17.5, ending), y = spot.y + 3.3 + 75 * (1 - down) + 85 * up; otherP.set(spot.x + 14 * (1 - down) + 10 * up, y, spot.z + 8 * (1 - down)); other.pinch = 1 - ss(11.2, 12, ending); poseMitten(other, otherP, otherQ, K, t3.copy(otherP).add(V(70, 190, 90)).clone());
     if (ending < 11.2) { reply.position.copy(otherP).y -= 3.1; level(reply, .5); } else { reply.position.copy(spot).y -= .05; if (was < 11.2) { sound.thud(1.2, 0); puffs.snow(spot, 2.6, 60); storm = .5; for (const h of hands) buzz(h, 1, 250); cheer(); } }
@@ -173,20 +184,22 @@ function finish(dt) {
   if (ending > 13 && !reply.opening) { const near = Math.hypot(eye.x - spot.x, eye.z - spot.z) < 2.9 || hands.some(h => h.on && !h.screen && h.tip.distanceTo(t1.copy(spot).setY(spot.y + 1.3)) < 2); if (near || ending > 75) openReply(); }
   for (const g of [reply, gift]) if (g.opening) g.open = Math.min(1, g.open + dt * .5);
 }
-function openReply() { if (reply.opening || ending < 12.5) return; reply.opening = gift.opening = true; sound.creak(); setTimeout(() => { sound.shimmer(); sound.light(0); puffs.rise(t1.copy(spot).setY(spot.y + 1.6)); cheer(); }, 700); }
-function lids() { for (const g of [gift, reply]) { const k = ss(0, 1, g.open), l = g.lid; l.visible = g.visible; l.scale = g.scale; l.quaternion.copy(g.quaternion).multiply(q1.setFromEuler(new THREE.Euler(0, 0, -k * 1.95))); l.position.copy(t1.set(k * .052, Math.sin(k * Math.PI) * .03 + (k > .5 ? (k - .5) * -.0 : 0), 0).multiplyScalar(g.scale).applyQuaternion(g.quaternion)).add(g.position); if (k > 0) l.position.y += k * .014 * g.scale; l.apply(); } }
+function openReply() { if (reply.opening || ending < 12.5) return; reply.opening = gift.opening = true; for (const g of [reply, gift]) if (!g.open) g.side = lidSide(g.position, yawOf(g.quaternion)).turn; sound.creak(); setTimeout(() => { sound.shimmer(); sound.light(0); puffs.rise(t1.copy(spot).setY(spot.y + 1.6)); cheer(); }, 700); }
+/** Of a box's four sides, the one where its lid has most room: away from the globe, from you and from houses. */
+function lidSide(p, y) { let best = { room: -9, turn: 0 }; for (let i = 0; i < 4; i++) { const turn = i * Math.PI / 2, a = y + turn, x = p.x + Math.cos(a) * 3.2, z = p.z - Math.sin(a) * 3.2; let room = Math.min(Math.hypot(x, z) - .7, Math.hypot(x - eye.x, z - eye.z) - .3); for (const s of SOLID) if (s !== STUMP) room = Math.min(room, Math.hypot(x - s.x, z - s.z) - s.r + (s.r < 1 ? 2 : 1)); if (room > best.room) best = { room, turn }; } return best; }
+function lids() { for (const g of [gift, reply]) { const k = ss(0, 1, g.open), l = g.lid, side = g.side || 0; l.visible = g.visible; l.held = g.held; l.scale = g.scale; q1.setFromAxisAngle(t1.set(Math.sin(side), 0, Math.cos(side)), -k * 1.95); l.quaternion.copy(g.quaternion).multiply(q1); l.position.copy(t1.set(k * .052, Math.sin(k * Math.PI) * .03 + k * .014, 0).applyAxisAngle(UP, side).multiplyScalar(g.scale).applyQuaternion(g.quaternion)).add(g.position); l.apply(); } }
 
-// ---------- words, on a small wooden desk that follows you round the stump ----------
+// ---------- words, on a wooden sign that stands ahead of you, a little to the left ----------
 const deskC = document.createElement('canvas'); deskC.width = 1024; deskC.height = 400; const deskT = new THREE.CanvasTexture(deskC); deskT.colorSpace = THREE.SRGBColorSpace; deskT.anisotropy = 4;
-const desk = new THREE.Group(), board = new THREE.Mesh(new THREE.PlaneGeometry(.42, .164), new THREE.MeshBasicMaterial({ map: deskT })); board.position.set(0, .705, .765); board.rotation.x = -.85; desk.add(board); scene.add(desk);
-let deskText = ''; function write(lines) { const s = lines.join('|') + count(); if (s === deskText) return; deskText = s; const g = deskC.getContext('2d'); g.fillStyle = '#5a3427'; g.fillRect(0, 0, 1024, 400); g.fillStyle = '#f6ead2'; g.fillRect(16, 16, 992, 368); g.fillStyle = '#3a2430'; g.textAlign = 'center'; g.textBaseline = 'middle'; let px = 72; g.font = `italic ${px}px Georgia, serif`; const w = Math.max(...lines.map(l => g.measureText(l).width)); if (w > 920) px *= 920 / w; g.font = `italic ${px}px Georgia, serif`; lines.forEach((l, i) => g.fillText(l, 512, 170 + (i - (lines.length - 1) / 2) * 88)); order.forEach((k, i) => { g.beginPath(); g.arc(512 + (i - 2) * 58, 338, 13, 0, 7); g.lineWidth = 4; g.strokeStyle = '#b8323a'; g.stroke(); if (done[k]) { g.fillStyle = '#b8323a'; g.fill(); } }); deskT.needsUpdate = true; const el = $('#say'), t = lines.join(' '); if (el.textContent !== t) el.textContent = t; }
+const desk = new THREE.Group(), board = new THREE.Mesh(new THREE.PlaneGeometry(.66, .258), new THREE.MeshBasicMaterial({ map: deskT })), post = new THREE.Mesh(new THREE.CylinderGeometry(.018, .022, 1.5, 8), new THREE.MeshBasicMaterial({ color: '#4a2b22' })); board.position.y = 1.5; post.position.set(0, .7, -.024); desk.add(board, post); scene.add(desk);
+let told = 0, deskText = ''; function write(lines) { const s = lines.join('|') + count() + inXR(); if (s === deskText) return; deskText = s; const g = deskC.getContext('2d'); g.fillStyle = '#5a3427'; g.fillRect(0, 0, 1024, 400); g.fillStyle = '#f6ead2'; g.fillRect(16, 16, 992, 368); g.fillStyle = '#3a2430'; g.textAlign = 'center'; g.textBaseline = 'middle'; let px = 72; g.font = `italic ${px}px Georgia, serif`; const w = Math.max(...lines.map(l => g.measureText(l).width)); if (w > 920) px *= 920 / w; g.font = `italic ${px}px Georgia, serif`; lines.forEach((l, i) => g.fillText(l, 512, 142 + (i - (lines.length - 1) / 2) * 84)); order.forEach((k, i) => { g.beginPath(); g.arc(512 + (i - 2) * 58, 268, 13, 0, 7); g.lineWidth = 4; g.strokeStyle = '#b8323a'; g.stroke(); if (done[k]) { g.fillStyle = '#b8323a'; g.fill(); } }); g.fillStyle = '#7a5a58'; g.font = '34px Georgia, serif'; g.fillText('Right stick: go round the globe.  B or Y: step up to it.', 512, 338); deskT.needsUpdate = true; const el = $('#say'), t = lines.join(' '); if (el.textContent !== t) el.textContent = t; }
 const rings = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, .07, 6, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb52e', transparent: true, opacity: .9, depthTest: false })); m.renderOrder = 8; m.visible = false; scene.add(m); return m; });
 function mark(m, p, r) { m.visible = !!p; if (p) { m.position.copy(p); m.scale.setScalar(r * (1 + .14 * Math.sin(time * 4))); } }
-function guide() {
+function guide(dt) {
   const far = Math.hypot(eye.x, eye.z) > 3.2, verb = inXR() ? 'Pinch' : 'Drag'; let say, a = null, b = null, ra = .03, rb = .045; const n = order.find(k => !done[k]), on = V();
   const target = (x, z, y = 0) => toSmall(on.set(x, surface(x, z) + y, z), V());
-  if (!started) say = ['The valley in this globe', 'is the one you are standing in.'];
-  else if (ending >= 0) { if (ending < 5) say = ['They have never had', 'a present that big.']; else if (ending < 13) say = ['Look up.']; else if (!reply.opening) say = ['Someone looks after your valley too.', inXR() ? 'Walk up and touch it.' : 'Tap the red present.']; else say = ['The valley is yours now.', 'Move anything. Give it a shake.']; }
+  if (started) told += dt; if (!started || told < 11) say = !started || told < 5.5 ? ['The valley in this globe', 'is the one you are standing in.'] : ['And your valley stands in a globe too.', 'Look up at the glass.'];
+  else if (ending >= 0) { if (ending < 5) say = ['They have never had', 'a present that big.']; else if (ending < 13) say = ['Look up.']; else if (!reply.opening) say = ['Someone looks after your valley too.', inXR() ? 'Point at the red present, pull the trigger.' : 'Tap the red present.']; else say = ['The valley is yours now.', 'Move anything. Give it a shake.']; }
   else if (n === 'log') { const l = byName.log; say = l.held ? ['Reach into the glass.', 'Let go across the river.'] : ['The postman can’t get home.', 'Lay the log across the river.']; if (!l.held && !l.inside) { a = l.position; ra = .05; } else if (!l.held) { a = centre(l); } b = target(riverX(-2), -2); }
   else if (n === 'candle') { const l = byName.candle, k = lit.findIndex(x => !x); say = l.held || lit.some(Boolean) ? ['Touch the flame to every house.', `${lit.filter(Boolean).length} of 7`] : ['Their houses are dark.', 'Take the candle in.']; if (!l.held) a = centre(l).setY(centre(l).y - .05); b = target(HOMES[k].x, HOMES[k].z, 1); rb = .055; }
   else if (n === 'deer') { say = ['The reindeer is stuck on the crag.', `${verb} it down to the sleigh.`]; if (!deer.held) a = centre(deer); ra = .035; b = target(SLEIGH.x, SLEIGH.z); }
@@ -194,7 +207,9 @@ function guide() {
   else if (n === 'star') { const l = byName.star; say = ['No ladder is long enough.', 'Put the star on the tree.']; if (!l.held) a = centre(l); b = toSmall(built.treeTop); rb = .035; }
   else if (gift.visible) { say = ['One thing left.', 'Give them the present.']; if (!gift.held) a = centre(gift); ra = .045; } else say = ['Look around you.'];
   if (far && ending < 0 && started) { say = [say[0], inXR() ? 'B or Y takes you back to the globe.' : 'The globe is in the square.']; } write(say); mark(rings[0], started ? a : null, ra); mark(rings[1], started ? b : null, rb); $('#back').hidden = !far; desk.visible = inXR();
-  let d = Math.atan2(eye.x, eye.z) - desk.rotation.y; d -= Math.round(d / 6.2832) * 6.2832; desk.rotation.y += d * .06;
+  // by the globe the sign stands across from you; anywhere else it comes along
+  const at = far ? V(eye.x, 0, eye.z).add(t1.set(-.9, 0, -1.5).applyAxisAngle(UP, yaw())) : t1.set(-.62, 0, -.82).applyAxisAngle(UP, Math.atan2(eye.x, eye.z)).clone(), off = Math.hypot(at.x - desk.position.x, at.z - desk.position.z);
+  if (far ? Math.hypot(desk.position.x - eye.x, desk.position.z - eye.z) > 4.5 : off > .02) { if (far || off > 2) desk.position.copy(at); else desk.position.lerp(at, .12); desk.position.y = far ? height(at.x, at.z) : 0; } desk.rotation.y = Math.atan2(eye.x - desk.position.x, eye.z - desk.position.z);
 }
 
 // ---------- headset input ----------
@@ -202,15 +217,16 @@ const buzz = (h, a, ms) => { try { h?.src?.gamepad?.hapticActuators?.[0]?.pulse(
 hands.forEach((h, i) => {
   h.c = renderer.xr.getController(i); h.grip = renderer.xr.getControllerGrip(i); h.joints = renderer.xr.getHand(i); rig.add(h.c, h.grip, h.joints); h.down = new Set();
   h.c.addEventListener('connected', e => { h.src = e.data; h.xr = e.data.targetRayMode === 'tracked-pointer'; if (h.xr && e.data.handedness !== 'none') { const s = e.data.handedness === 'left' ? 1 : -1; if (s !== h.s) { h.s = s; [h.m, hands[1 - i].m] = [hands[1 - i].m, h.m]; } } }); h.c.addEventListener('disconnected', () => { release(h); h.xr = h.on = false; h.src = null; h.down.clear(); });
-  const down = k => { sound.unlock(); started = true; h.down.add(k); if (h.near) grab(h, h.near); else if (h.tip.distanceTo(t1.copy(glass.position)) < .62) h.shaking = true; }, up = k => { h.down.delete(k); if (!h.down.size) { release(h); h.shaking = false; } };
+  const down = k => { sound.unlock(); started = true; h.down.add(k); if (h.near) grab(h, h.near); else if (ending > 13 && !reply.opening && pointsAt(h)) openReply(); else if (h.tip.distanceTo(t1.copy(glass.position)) < .62) h.shaking = true; }, up = k => { h.down.delete(k); if (!h.down.size) { release(h); h.shaking = false; } };
   for (const k of ['select', 'squeeze']) { h.c.addEventListener(k + 'start', () => down(k)); h.c.addEventListener(k + 'end', () => up(k)); }
 });
+function pointsAt(h) { h.c.getWorldPosition(ray.ray.origin); h.c.getWorldQuaternion(q1); ray.ray.direction.set(0, 0, -1).applyQuaternion(q1); return ray.ray.distanceToPoint(t1.copy(spot).setY(spot.y + 1.4)) < 2.2; }
 const pads = new Map(); let snapped = false;
 function xrInput(dt) {
   for (const h of hands) {
     h.on = !!h.xr && !!h.src; if (!h.on) continue; const j = h.joints.joints?.['index-finger-tip'], th = h.joints.joints?.['thumb-tip'], w = h.joints.joints?.wrist;
     if (h.src.hand) { if (!(j?.visible && th && w)) { h.on = !!h.held; continue; } j.getWorldPosition(h.tip).lerp(th.getWorldPosition(t1), .5); w.getWorldQuaternion(h.quat); } else { h.grip.getWorldQuaternion(h.quat).multiply(tilt); h.grip.getWorldPosition(h.tip).add(t1.set(0, .005, -.125).applyQuaternion(h.quat)); }
-    const gp = h.src.gamepad; if (gp && !h.src.hand) { const x = gp.axes[2] || 0, y = gp.axes[3] || 0; if (h.src.handedness === 'left') { const m = Math.hypot(x, y); if (m > .15) { const v = 3.1 * dt * Math.min(1, (m - .15) / .75) / m, a = yaw(); walk((x * Math.cos(a) + y * Math.sin(a)) * v, (-x * Math.sin(a) + y * Math.cos(a)) * v); } } else { if (Math.abs(x) > .7 && !snapped) { snapped = true; const a = -Math.sign(x) * Math.PI / 6; rig.position.sub(t1.set(eye.x, 0, eye.z)).applyAxisAngle(UP, a).add(t1.set(eye.x, 0, eye.z)); rig.rotation.y += a; } else if (Math.abs(x) < .4) snapped = false; } const b = !!gp.buttons[5]?.pressed; if (b && !pads.get(h)) home(); pads.set(h, b); }
+    const gp = h.src.gamepad; if (gp && !h.src.hand) { const x = gp.axes[2] || 0, y = gp.axes[3] || 0; if (h.src.handedness === 'left') { const m = Math.hypot(x, y); if (m > .15) { const v = 3.1 * dt * Math.min(1, (m - .15) / .75) / m, a = yaw(); walk((x * Math.cos(a) + y * Math.sin(a)) * v, (-x * Math.sin(a) + y * Math.cos(a)) * v); } } else { if (Math.abs(x) > .7 && !snapped) { snapped = true; const d = Math.hypot(eye.x, eye.z), round = d < 1.6 && -(fwd.x * eye.x + fwd.z * eye.z) > .3 * d * Math.hypot(fwd.x, fwd.z), a = (round ? 1 : -1) * Math.sign(x) * Math.PI / 6; if (round) rig.position.applyAxisAngle(UP, a); else rig.position.sub(t1.set(eye.x, 0, eye.z)).applyAxisAngle(UP, a).add(t1.set(eye.x, 0, eye.z)); rig.rotation.y += a; for (const q of hands) q.skip = true; } else if (Math.abs(x) < .4) snapped = false; } const b = !!gp.buttons[5]?.pressed; if (b && !pads.get(h)) home(); pads.set(h, b); }
   }
 }
 
@@ -246,20 +262,20 @@ function step(dt) {
     const p = h.held || h.down?.size ? 1 : h.near ? .45 : .1; m.pinch += (p - m.pinch) * Math.min(1, dt * 18); if (h.shaking && h.speed > .5) shake(Math.min(.06, h.speed * dt * .6)); if (h.held && h.held !== me) carry(h);
     const sh = t3.set(-m.s * .27, -.42, .03).applyAxisAngle(UP, yaw()).add(eye).clone(); poseMitten(m, h.tip, h.quat, 1, sh);
   }
-  glassMat.uniforms.uTouch.value += ((any ? 1 : 0) - glassMat.uniforms.uTouch.value) * .1; wishes(dt); for (const h of hands) h.was.copy(h.tip);
+  glassMat.uniforms.uTouch.value += ((any ? 1 : 0) - glassMat.uniforms.uTouch.value) * .1; wishes(dt); for (const h of hands) { h.was.copy(h.tip); h.skip = false; }
   // your own doll, wherever you are, or in your fingers
   const holder = me.held, y = yaw(); me.position.set(eye.x, rig.position.y, eye.z); if (holder) { me.body.position.copy(holder.tip).y -= .013; me.body.scale = me.head.scale = 1 / K; me.head.position.copy(me.body.position).y += 1.33 / K; } else { me.body.position.copy(me.position); me.body.scale = me.head.scale = 1; me.head.position.copy(eye).y -= .05; const s = clamp((eye.y - rig.position.y - .05) / 1.33, .5, 1.35); me.body.scale = s; } level(me.body, y); me.head.quaternion.copy(headQ); me.body.apply(); me.head.apply();
-  for (const o of items) { settle(o, dt); o.apply(); } live(dt); deer.apply(); finish(dt); lids(); guide();
+  for (const o of items) { settle(o, dt); o.apply(); } live(dt); deer.apply(); finish(dt); lids(); guide(dt);
   storm *= Math.exp(-dt * .28); U.uStorm.value += (storm - U.uStorm.value) * Math.min(1, dt * 3); U.uFall.value += dt * (.9 + storm * 1.2); U.uSwirl.value += dt * (.03 + storm * 1.5); for (const g of [small, glass]) g.rotation.z = storm > .3 ? Math.sin(time * 31) * .004 * storm : 0;
   dusk += (Math.min(1, count() / 5 * .96 + (ending > 5 ? .04 : 0)) - dusk) * Math.min(1, dt * .35); setDusk(dusk); stars.material.opacity = ss(.6, 1, dusk) * .9; sound.air(storm, clamp(1 - Math.abs(riverSide(eye.x, eye.z)) / 10, 0, 1), brush, time);
 }
 const size = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.fov = clamp(2 * Math.atan(Math.tan(.47) / camera.aspect) * 57.3, 60, 88); camera.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 const clock = new THREE.Timer(); function frame(now) { clock.update(now); const dt = Math.min(.05, clock.getDelta()); step(dt); const cam = inXR() ? renderer.xr.getCamera().cameras[0] : camera; U.uPx.value = (cam?.projectionMatrix.elements[5] || 1.7) * (inXR() ? cam?.viewport?.w || 1800 : renderer.domElement.height) / 2; renderer.render(scene, camera); }
-renderer.xr.addEventListener('sessionstart', () => { rig.position.set(0, 0, 1.15); rig.rotation.y = 0; for (const h of hands) { release(h); h.on = false; h.goal = null; } $('#ui').classList.add('gone'); $('#hud').classList.add('gone'); started = true; });
-renderer.xr.addEventListener('sessionend', () => { rig.rotation.y = 0; rig.position.set(0, 0, 1.15); look.yaw = 0; look.pitch = -.62; for (const h of hands) h.on = false; size(); $('#hud').classList.remove('gone'); });
+renderer.xr.addEventListener('sessionstart', () => { rig.position.set(0, 0, NEAR); rig.rotation.y = 0; const stepUp = () => { trip = { p: V(0, 0, NEAR), t: 0, yawTo: 0 }; }; stepUp(); renderer.xr.getReferenceSpace()?.addEventListener('reset', stepUp); for (const h of hands) { release(h); h.on = false; h.goal = null; } $('#ui').classList.add('gone'); $('#hud').classList.add('gone'); started = true; });
+renderer.xr.addEventListener('sessionend', () => { rig.rotation.y = 0; rig.position.set(0, 0, BACK); look.yaw = 0; look.pitch = -.62; for (const h of hands) h.on = false; size(); $('#hud').classList.remove('gone'); });
 document.addEventListener('visibilitychange', () => sound.suspend(document.hidden));
 $('#begin').onclick = () => { sound.unlock(); started = true; $('#ui').classList.add('gone'); $('#hud').classList.remove('gone'); };
 $('#vr').onclick = async () => { sound.unlock(); $('#note').textContent = ''; try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] }); await renderer.xr.setSession(s); } catch { $('#note').textContent = 'VR did not start. Put the headset on and press Enter VR again.'; } };
 navigator.xr?.isSessionSupported('immersive-vr').then(ok => { if (ok) { $('#vr').hidden = false; $('#begin').textContent = 'Play on this screen'; $('#begin').classList.add('quiet'); } }).catch(() => {});
-rig.position.set(0, 0, 1.15); if (test) window.game = { step, renderer, scene, camera, rig, look, items, byName, folk, deer, me, hands, done, lit, eye, U, toSmall, toLife, grab, release, travel, wipe, openReply, spot, clearOf, height, get ending() { return ending; }, set ending(v) { ending = v; }, get bridge() { return bridge; }, set dusk(v) { dusk = v; }, draw: () => renderer.render(scene, camera) }; else renderer.setAnimationLoop(frame);
+rig.position.set(0, 0, BACK); if (test) window.game = { step, renderer, scene, camera, rig, look, items, byName, folk, deer, me, hands, done, lit, eye, U, toSmall, toLife, grab, release, travel, wipe, openReply, reply, gift, desk, lidSide, spot, clearOf, height, get ending() { return ending; }, set ending(v) { ending = v; }, get bridge() { return bridge; }, set dusk(v) { dusk = v; }, draw: () => renderer.render(scene, camera) }; else renderer.setAnimationLoop(frame);
 if (test) { window.game.frame = frame; step(.016); renderer.render(scene, camera); } document.body.classList.add('ready');
