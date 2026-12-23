@@ -7,7 +7,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = s => document
 const test = new URLSearchParams(location.search).has('test');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: test });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor('#050a1c'); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor('#050a1c'); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(0); // at high settings the Quest 2 shows a faint dark box over the view
 $('#stage').append(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, .05, 900), rig = new THREE.Group(); rig.add(camera); scene.add(rig); camera.position.set(0, 1.6, 0);
 
@@ -233,7 +233,7 @@ function ready() { renderer.compile(scene, camera); check(); }
 let slow = 0, seen = 0, level = 0;
 function pace(ms) {
   if (!renderer.xr.isPresenting || ms > 200) return; seen++; if (ms > 16) slow++;
-  if (seen >= 150) { if (slow > 30 && level < 3) { level++; const f = scene.userData.far, s = scene.userData.snow; f.count = Math.floor(f.count * .72); s.geometry.setDrawRange(0, [2600, 1800, 1200, 900][level]); } seen = slow = 0; }
+  if (seen >= 150) { if (slow > 30 && level < 3) { level++; const f = scene.userData.far, s = scene.userData.snow; f.count = Math.floor(f.count * .72); s.geometry.setDrawRange(0, [2600, 1800, 1200, 900][level]); if (level === 3) renderer.xr.setFoveation(.3); } seen = slow = 0; }
 }
 const check = () => { if (built === steps.length && loaded) document.body.classList.add('ready'); }; let loaded = false;
 music.load(w => { heard += w; progress(); }).catch(e => console.warn(e)).finally(() => { loaded = true; heard = 1; progress(); check(); });
