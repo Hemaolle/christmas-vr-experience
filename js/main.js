@@ -36,7 +36,7 @@ function makeWisp() {
   hint = label(['Reach out and touch the star'], 1.0); hint.position.set(0, 1.86, -1.35); scene.add(hint);
 }
 function label(lines, w) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d'); g.font = 'italic 62px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(4,8,30,.9)'; g.shadowBlur = 18; g.fillStyle = '#fff3d6'; g.fillText(lines[0], 512, 64); g.fillText(lines[0], 512, 64);
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d'); g.font = 'italic 62px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(4,8,30,.8)'; g.shadowBlur = 7; g.fillStyle = '#fff3d6'; g.fillText(lines[0], 512, 64); g.fillText(lines[0], 512, 64);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 8), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.renderOrder = 7; return m;
 }
 
@@ -151,7 +151,8 @@ function story(dt) {
   wisp.visible = show > 0; wisp.scale.setScalar(sc * (1 + .06 * Math.sin(U.uTime.value * 3))); wisp.children[0].rotation.y = U.uTime.value * 1.3; U.uWisp.value.copy(w); U.uWispOn.value = show * (s === 'play' ? 2.2 : .55);
   if (show && dt > 0) for (let i = 0; i < (s === 'play' ? 3 : Math.random() < .25 ? 1 : 0); i++) sparks.emit(tmp2.copy(w).add(V().randomDirection().multiplyScalar(.03 * sc)), V().randomDirection().multiplyScalar(.12 * sc), pick(GOLD), 1.6 + Math.random() * 1.6, s === 'play' ? .055 : .012, s === 'play' ? .22 : .08);
   const on = live && !(s === 'play' && t < M.bridge) ? 1 : 0; tree.top.visible = !!on; tree.top.rotation.y = U.uTime.value * .5; tree.glow.material.uniforms.uA.value = on * (.55 + .25 * beat + 1.2 * flash);
-  hint.visible = (s === 'wait' && renderer.xr.isPresenting) || (s === 'after' && restT > 5); around(hint.position, 0, home.y + .30, -1.05); hint.rotation.y = spot.yaw;
+  const words = s === 'wait' ? +renderer.xr.isPresenting : s === 'after' ? ss(5, 6, restT) * (1 - ss(13, 14, restT)) : 0; hint.material.opacity = words; hint.visible = words > 0; // nothing is drawn once the words have gone
+  around(hint.position, 0, home.y + .30, -1.05); hint.rotation.y = spot.yaw;
   // sleigh, train, deer
   const g = sleigh.at(live && s === 'play' ? (t - M.bells - 4) / (M.glory + 6 - M.bells) : 0);
   if (g && dt > 0) for (let i = 0; i < 3; i++) { tmp.set((Math.random() - .5) * 1.2, .1, -1.6 - Math.random()).applyMatrix4(g.matrixWorld); sparks.emit(tmp, V().randomDirection().multiplyScalar(.5), pick(GOLD), 2.6, .16, .35); }
