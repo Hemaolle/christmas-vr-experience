@@ -1,4 +1,11 @@
-# Christmas VR Experience: The Star and the Silent Forest
+# Christmas VR Experience
+
+Two experiences for Meta Quest 2, phone and computer:
+
+- **The Star and the Silent Forest**, at `/`
+- **Small Hours**, at `/small-hours/` ([notes](small-hours/README.md))
+
+## The Star and the Silent Forest
 
 You stand in a snowy clearing at night. Touch the small star in front of you and it climbs the great Christmas tree, lighting it as it goes, while old carols play. Aurora, a flying sleigh, a forest full of lights and paper lanterns follow. It lasts a little over three minutes.
 
