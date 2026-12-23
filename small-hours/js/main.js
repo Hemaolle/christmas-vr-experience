@@ -9,7 +9,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor('#05050c'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(0); $('#stage').append(renderer.domElement);
-// Foveation is off on purpose: on Quest 2 a high value (three.js defaults to 1) can show as a faint dark rectangle over the view.
+// Foveation stays off on purpose: on Quest 2 it draws the edges of the view in coarse tiles, which shows as a plus-shaped border where small lights smear and flicker.
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .05, 260), rig = new THREE.Group(), deck = new THREE.Group(), world = new THREE.Group();
 rig.add(camera); scene.add(rig, deck, world); const inXR = () => renderer.xr.isPresenting;
 
@@ -226,9 +226,9 @@ function tick(dt) {
   if (time > tockAt) { tockAt = time + 1; music.tock(Math.round(time) % 2); }
   music.listen(eye, fwd.set(0, 0, -1).applyQuaternion(headQ), up.set(0, 1, 0).applyQuaternion(headQ)); shadows(); if (!test) renderer.render(scene, camera);
 }
-// If a headset cannot hold its frame rate, first allow a little foveation, then redraw the moving shadows less often, and in the end not at all.
-let slow = 0, seen = 0;
-function pace(ms) { if (!inXR() || ms > 200) return; seen++; if (ms > 16) slow++; if (seen >= 150) { if (slow > 30) { if (!renderer.xr.getFoveation()) renderer.xr.setFoveation(.3); else if (shadowEvery < 8) shadowEvery *= 2; else if (lid > .99) shadowEvery = 1e9; } seen = slow = 0; } }
+// If a headset cannot hold its frame rate, redraw the moving shadows less often, then thin out the dust and the indoor snow, and in the end stop redrawing the shadows. Never turn foveation on here.
+let slow = 0, seen = 0, thinned = false;
+function pace(ms) { if (!inXR() || ms > 200) return; seen++; if (ms > 16) slow++; if (seen >= 150) { if (slow > 30) { if (shadowEvery < 8) shadowEvery *= 2; else if (!thinned) { thinned = true; dust.visible = false; W.snow.geometry.setDrawRange(0, 350); } else if (lid > .99) shadowEvery = 1e9; } seen = slow = 0; } }
 function frame(now) { const ms = now - prev; prev = now; pace(ms); tick(Math.min(.05, ms / 1000 || 0)); }
 
 function makeDust() {
