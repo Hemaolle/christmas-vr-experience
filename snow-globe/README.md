@@ -13,13 +13,15 @@ It takes about ten minutes, in any order, and everything stays movable afterward
 | Pick up, let go | Hold and release the trigger or grip, or pinch | Drag |
 | Clear the pond | Brush it with your mitten | Rub it |
 | Travel | Pinch the tiny you in the square and put it down somewhere else | Drag the tiny you |
-| Walk | Left stick walks, right stick turns | On-screen stick or WASD, drag to look |
-| Back to the globe | B or Y | Back to the globe |
+| Walk | Left stick walks, right stick turns. At the globe, the right stick takes you round it | On-screen stick or WASD, drag to look |
+| Back to the globe, or a step up to it | B or Y | Back to the globe |
 | Snowstorm | Hold the trigger near the globe, with nothing in your hand, and shake | Shake the globe |
 
 ## How it works
 
-Everything is drawn three times from the same geometry: 1/60 size in the globe, life size around you, and 60 times size beyond the glass. All three share one shader, one light and one set of positions, so they cannot drift apart.
+It is made for standing in one spot: at the globe, everything you touch is within an arm's length once you have gone round to its side.
+
+Everything is drawn three times from the same geometry: 1/60 size in the globe, life size around you, and 60 times size beyond the frosted glass that stands around the valley. All three share one shader, one light and one set of positions, so they cannot drift apart.
 
 - `js/paint.js`: the shader, the sky, dusk, glass, snow and smoke.
 - `js/land.js`: the shape of the valley and where things stand.
