@@ -12,7 +12,7 @@ Engine: three.js r186, included in `vendor/`. There is no build step.
 | Start | Touch the star, or pull the trigger | Begin |
 | Glass bells | Touch them | Tap them |
 | Throw a snow crystal | Pull and release the trigger, or pinch | Tap anywhere else |
-| Move | Left stick walks, right stick turns | Drag to look, WASD to walk |
+| Move | Left stick walks anywhere in the clearing and the edge of the forest, right stick turns | Drag to look, WASD to walk |
 
 ## Run it
 
