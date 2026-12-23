@@ -8,7 +8,8 @@ const $ = s => document.querySelector(s), test = new URLSearchParams(location.se
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: test });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor('#05050c'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); $('#stage').append(renderer.domElement);
+renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(0); $('#stage').append(renderer.domElement);
+// Foveation is off on purpose: on Quest 2 a high value (three.js defaults to 1) can show as a faint dark rectangle over the view.
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .05, 260), rig = new THREE.Group(), deck = new THREE.Group(), world = new THREE.Group();
 rig.add(camera); scene.add(rig, deck, world); const inXR = () => renderer.xr.isPresenting;
 
@@ -51,7 +52,7 @@ class Stars {
 // ---------- state ----------
 const music = new Music(), stars = new Stars(); deck.add(stars.points, stars.lines);
 let M, W, hint, noteLight, dust, ready = false, started = false;
-let air = 0, pos = 0, speed = 0, spring = 0, time = 0, lid = 0, rise = 0, awake = 0, night = 0, pulse = 0, slide = 0, grow = 1, autoWind = 0, winding = 0, clickAt = 0, touched = 0, clockMin = -34;
+let air = 0, pos = 0, speed = 0, spring = 0, time = 0, lid = 0, rise = 0, awake = 0, night = 0, pulse = 0, slide = 0, grow = 1, autoWind = 0, winding = 0, clickAt = 0, touched = 0, freeAt = 0, clockMin = -34;
 const FULL = 80, PER_TURN = 13, RISE = 1.15, mineKey = 'small-hours-tune';
 let shared = null; { const m = /[#&]t=([0-9a-z]+)/.exec(location.hash); if (m) { const l = unpack(m[1]); if (l.length) shared = l; } }
 let mine = shared; if (!mine) { try { const k = localStorage.getItem(mineKey); if (k !== null) mine = unpack(k); } catch {} } if (!mine) mine = starter();
@@ -60,7 +61,7 @@ const eye = V(0, 1.6, 0), headQ = new THREE.Quaternion(), tmp = V(), tmp2 = V();
 const save = () => { try { localStorage.setItem(mineKey, pack(mine)); } catch {} };
 
 function setAir(n, clunk = true) {
-  air = n; pos = 0; M.setPins(pinsNow(), tune().rev); grow = 0; slide = .06; if (clunk) music.clunk();
+  air = n; pos = 0; freeAt = time; touched = 0; M.setPins(pinsNow(), tune().rev); grow = 0; slide = .06; if (clunk) music.clunk();
   $('#clear').hidden = !free(); $('#share').hidden = !free() || window.self !== window.top; $('#next').textContent = free() ? 'From the top' : 'Next tune';
 }
 function next() { if (!ready) return; if (free()) { stars.clear(); setAir(0); } else setAir(air + 1); started = true; if (spring < 12) spring = 12; }
@@ -118,11 +119,12 @@ let shadowTick = 0, shadowEvery = 2, lastLid = -1;
 function shadows() { shadowTick++; const moving = Math.abs(lid - lastLid) > .0004 || awake > .05; if (moving && shadowTick % shadowEvery === 0) { renderer.shadowMap.needsUpdate = true; lastLid = lid; } }
 
 // ---------- words ----------
-function words() {
-  let l = []; if (!started) l = inXR() ? ['Take the red handle', 'and wind the crank'] : ['Wind the crank']; else if (spring < 1.5 && speed < .6) l = ['Wind me up again']; else if (free() && touched < 4) l = ['This drum is yours.', inXR() ? 'Touch it to set a pin. Touch a pin to take it out.' : 'Tap it to set a pin. Tap a pin to take it out.'];
-  const show = l.length && inXR(); if (l.length) hint.say(l, l[1]?.length > 30 ? 46 : 62); hint.material.opacity += ((show ? .95 : 0) - hint.material.opacity) * .06; hint.visible = hint.material.opacity > .02;
+const fade = (m, on, dt) => { m.material.opacity = clamp(m.material.opacity + (on ? dt : -dt) / .3, 0, 1); m.visible = m.material.opacity > 0; };   // gone means gone: nothing is drawn after a third of a second
+function words(dt) {
+  let l = []; if (!started) l = inXR() ? ['Take the red handle', 'and wind the crank'] : ['Wind the crank']; else if (spring < 1.5 && speed < .6) l = ['Wind me up again']; else if (free() && !touched && time - freeAt < 14) l = ['This drum is yours.', inXR() ? 'Touch it to set a pin. Touch a pin to take it out.' : 'Tap it to set a pin. Tap a pin to take it out.'];
+  const show = l.length && inXR(); if (l.length) hint.say(l, l[1]?.length > 30 ? 46 : 62); fade(hint, show, dt);
   const say = $('#say'), text = l.join(' '); if (say.textContent !== text) say.textContent = text; $('#wind i').style.transform = `scaleX(${clamp(spring / FULL, 0, 1)})`; $('#wind').classList.toggle('low', spring < 6);
-  const xr = inXR(); M.buttons.forEach((b, i) => { b.l.say([i ? 'clear the drum' : free() ? 'from the top' : 'next tune'], 72); const on = xr && (i ? free() : started); b.l.material.opacity += ((on ? .9 : 0) - b.l.material.opacity) * .1; });
+  const xr = inXR(); M.buttons.forEach((b, i) => { b.l.say([i ? 'clear the drum' : free() ? 'from the top' : 'next tune'], 72); const near = hands.some(h => h.on && (h.p.distanceTo(b.p) < .3 || (h.beam.visible && h.ray.distanceToPoint(b.p) < .08))); fade(b.l, xr && near && (i ? free() : started), dt); });
 }
 
 // ---------- touching things ----------
@@ -215,7 +217,7 @@ addEventListener('resize', resize); resize();
 let prev = 0, fwd = V(), up = V(), tockAt = 0;
 function tick(dt) {
   if (!ready) return; time += dt; move(dt); rig.updateMatrixWorld(true); camera.getWorldPosition(eye); camera.getWorldQuaternion(headQ);
-  touchAll(dt); advance(dt); story(dt); words(); pulse *= Math.exp(-dt * 3.2); slide *= Math.exp(-dt * 5); const T = tune();
+  touchAll(dt); advance(dt); story(dt); words(dt); pulse *= Math.exp(-dt * 3.2); slide *= Math.exp(-dt * 5); const T = tune();
   grow = pos > T.steps && !free() ? Math.max(0, grow - dt * 2.5) : Math.min(1, grow + dt * 1.6); M.pinU.uGrow.value = ss(0, 1, grow); M.drum.position.x = slide; M.turn(pos, T.rev);
   const am = M.amp.array; for (let i = 0; i < TEETH; i++) am[i] *= Math.exp(-dt * (2.2 + i * .1)); M.amp.needsUpdate = true; M.toothTime.value = M.pinU.uTime.value = time;
   const dr = speed ? T.bpm / 30 * speed / T.rev * TAU * dt : 0; for (const g of M.gears) g.m.rotation.x -= dr * g.ratio;  M.setSpring(spring / FULL); music.spin(speed);
@@ -224,9 +226,9 @@ function tick(dt) {
   if (time > tockAt) { tockAt = time + 1; music.tock(Math.round(time) % 2); }
   music.listen(eye, fwd.set(0, 0, -1).applyQuaternion(headQ), up.set(0, 1, 0).applyQuaternion(headQ)); shadows(); if (!test) renderer.render(scene, camera);
 }
-// If a headset cannot hold its frame rate, redraw the moving shadows less often, and in the end not at all.
+// If a headset cannot hold its frame rate, first allow a little foveation, then redraw the moving shadows less often, and in the end not at all.
 let slow = 0, seen = 0;
-function pace(ms) { if (!inXR() || ms > 200) return; seen++; if (ms > 16) slow++; if (seen >= 150) { if (slow > 30) { if (shadowEvery < 8) shadowEvery *= 2; else if (lid > .99) shadowEvery = 1e9; } seen = slow = 0; } }
+function pace(ms) { if (!inXR() || ms > 200) return; seen++; if (ms > 16) slow++; if (seen >= 150) { if (slow > 30) { if (!renderer.xr.getFoveation()) renderer.xr.setFoveation(.3); else if (shadowEvery < 8) shadowEvery *= 2; else if (lid > .99) shadowEvery = 1e9; } seen = slow = 0; } }
 function frame(now) { const ms = now - prev; prev = now; pace(ms); tick(Math.min(.05, ms / 1000 || 0)); }
 
 function makeDust() {
@@ -253,5 +255,5 @@ vr.onclick = async () => {
   try { const r = session.supportedFrameRates; if (r && [...r].includes(72)) session.updateTargetFrameRate(72); } catch {} rig.position.set(0, 0, 0); await renderer.xr.setSession(session);
 };
 (async () => { let ok = false; try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch {} if (ok) { vr.hidden = false; $('#begin').classList.add('quiet'); $('#begin').textContent = 'Watch on this screen'; } else if (headset && framed) note.textContent = 'This preview cannot switch to VR. Open the page on its own address to step inside.'; })();
-if (test) window.X = { renderer, scene, camera, music, stars, hands, get M() { return M; }, get W() { return W; }, get s() { return { air, pos, spring, speed, lid, rise, awake, night, started, mine, ready }; }, tick, draw() { renderer.render(scene, camera); }, look(y, p) { yaw = y; pitch = p; moved = true; }, auto() { moved = false; }, wind, next, togglePin, aim, clear: clearDrum,
+if (test) window.X = { renderer, scene, camera, music, stars, hands, get M() { return M; }, get W() { return W; }, get s() { return { air, pos, spring, speed, lid, rise, awake, night, started, mine, ready }; }, tick, draw() { renderer.render(scene, camera); }, look(y, p) { yaw = y; pitch = p; moved = true; }, auto() { moved = false; }, wind, next, pace, togglePin, aim, clear: clearDrum,
   to(n, p, extra = 0) { started = true; while (air < n || (air === n && pos < p)) { spring = 60; tick(1 / 30); } for (let i = 0; i < extra * 30; i++) { spring = 60; tick(1 / 30); } renderer.shadowMap.needsUpdate = true; } };
