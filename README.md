@@ -1,9 +1,10 @@
 # Christmas VR Experience
 
-Two experiences for Meta Quest 2, phone and computer:
+Three experiences for Meta Quest 2, phone and computer:
 
 - **The Star and the Silent Forest**, at `/`
 - **Small Hours**, at `/small-hours/` ([notes](small-hours/README.md))
+- **The Valley in the Glass**, at `/snow-globe/` ([notes](snow-globe/README.md))
 
 ## The Star and the Silent Forest
 

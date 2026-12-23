@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The Valley in the Glass</title>
+<meta name="description" content="A snow globe holds the valley you are standing in. Reach into it and your own giant hand comes down from the sky. Light the houses, bridge the river and pluck a reindeer off a mountain, for a VR headset, phone or computer.">
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><meta name="theme-color" content="#5b4a78">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#d9b7bb;color:#fff6e6;font:17px/1.5 Georgia,"Times New Roman",serif;-webkit-user-select:none;user-select:none}
+#stage canvas{display:block;touch-action:none;outline:0}
+#ui,#hud{position:fixed;inset:0;pointer-events:none;transition:opacity .9s,visibility .9s}
+#ui{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:24px 20px max(28px,env(safe-area-inset-bottom));background:linear-gradient(transparent 35%,rgba(52,34,66,.9) 82%)}
+.gone{opacity:0;visibility:hidden}
+h1{font-size:clamp(36px,7vw,62px);line-height:1.05;font-weight:400;font-style:italic;margin:0 0 12px;text-wrap:balance;text-shadow:0 2px 22px #342242}
+p{margin:0 0 18px;max-width:33em;text-wrap:balance}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}#ui .row{opacity:0;pointer-events:none;transition:opacity .6s}.ready #ui:not(.gone) .row{opacity:1;pointer-events:auto}
+button{font:inherit;font-size:18px;min-height:48px;padding:9px 24px;border-radius:99px;border:1px solid #ffc36b;background:#ffc36b;color:#38203a;cursor:pointer;touch-action:manipulation}
+button:hover{background:#ffd594}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button[hidden]{display:none}button.quiet{background:rgba(52,34,66,.72);color:#fff6e6}button.quiet:hover{background:rgba(82,56,100,.85)}
+#note{min-height:1.5em;margin:12px 0 0;font-size:15px}
+#hud{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
+#say{margin:0;text-align:center;padding:7px 18px;border-radius:20px;background:rgba(52,34,66,.82)}#say:empty{visibility:hidden}
+#hud .foot{width:100%;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}#hud button,#stick{pointer-events:auto}#hud.gone button,#hud.gone #stick{pointer-events:none}#hud button{font-size:15px;min-height:44px;padding:7px 16px}
+#stick{width:104px;height:104px;border-radius:50%;background:rgba(52,34,66,.42);border:1px solid rgba(255,246,230,.5);touch-action:none;display:grid;place-items:center}#stick i{width:44px;height:44px;border-radius:50%;background:rgba(255,246,230,.85)}
+@media (hover:hover) and (pointer:fine){#stick{visibility:hidden}}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script></head>
+<body><div id="stage"></div>
+<main id="ui"><h1>The Valley in the Glass</h1><p>This snow globe holds the valley you are standing in. Reach inside, then look up.</p>
+<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Begin</button></div><p id="note" role="status"></p></main>
+<div id="hud" class="gone"><p id="say" role="status"></p><div class="foot"><div id="stick" aria-label="Walk"><i></i></div><div class="row"><button id="back" class="quiet" hidden>Back to the globe</button><button id="shake" class="quiet">Shake the globe</button></div></div></div>
+<script type="module" src="./js/main.js"></script></body></html>
