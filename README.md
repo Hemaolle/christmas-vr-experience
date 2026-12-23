@@ -1,7 +1,23 @@
-# Christmas VR Experience
+# Christmas VR Experience: The Star and the Silent Forest
 
-A Christmas-themed virtual reality experience.
+You stand in a snowy clearing at night. Touch the small star in front of you and it climbs the great Christmas tree, lighting it as it goes, while old carols play. Aurora, a flying sleigh, a forest full of lights and paper lanterns follow. It lasts a little over three minutes.
 
-## Status
+Target headset: Meta Quest 2, in its built-in browser (WebXR). It also runs on a phone or computer without a headset.
+Engine: three.js r186, included in `vendor/`. There is no build step.
 
-Just getting started. The engine and target headset haven't been chosen yet.
+## Controls
+
+| | Headset | Phone or computer |
+|---|---|---|
+| Start | Touch the star, or pull the trigger | Begin |
+| Glass bells | Touch them | Tap them |
+| Throw a snow crystal | Pull and release the trigger, or pinch | Tap anywhere else |
+| Move | Left stick walks, right stick turns | Drag to look, WASD to walk |
+
+## Run it
+
+Serve the folder with any static web server, for example `python3 -m http.server`, and open it. VR needs an `https://` address (or `localhost`).
+
+## Music
+
+`tools/compose.py` synthesises the whole soundtrack and writes `score.json`, the note times that the lights follow. The tunes are public domain: Silent Night, the Shchedryk bell motif and O Tannenbaum. Needs numpy and scipy; convert its WAV output to MP3 with ffmpeg.
