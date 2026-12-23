@@ -8,6 +8,14 @@ export const R = .5, HALF = 1.0, AXLE = V(0, .78, -1.0), PLUCK = 80 * Math.PI / 
 export const toothX = t => -.94 + t * 1.88 / (TEETH - 1);
 export const clamp = THREE.MathUtils.clamp, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+/** Small lights as instanced quads. GL points vanish whole once their centre leaves the view, so in a headset they pop at the edges of each eye. */
+export function lights(attributes, material) {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('aQ', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (const k in attributes) g.setAttribute(k === 'position' ? 'aP' : k, attributes[k]); g.instanceCount = attributes.position.count;
+  material.vertexShader = 'attribute vec2 aQ; varying vec2 vQ;\n' + material.vertexShader.replace('attribute float aR;', 'attribute vec3 aP; attribute float aR;').replace('attribute vec3 aTo;', 'attribute vec3 aP; attribute vec3 aTo;').replace(/\bposition\b/g, 'aP').replace(/gl_PointSize/g, 'float size').replace(/\}\s*$/, 'vQ=aQ*.5+.5; gl_Position.xy+=aQ*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.)*size/(2.*uPx)*gl_Position.w; }');
+  material.fragmentShader = 'varying vec2 vQ;\n' + material.fragmentShader.replace(/gl_PointCoord/g, 'vQ'); material.side = THREE.DoubleSide;
+  const m = new THREE.Mesh(g, material); m.frustumCulled = false; return m;
+}
 const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); return g; };
 const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1)));
 const rod = (r, len, x, y, z, seg = 14) => at(new THREE.CylinderGeometry(r, r, len, seg), x, y, z, 0, 0, Math.PI / 2);          // along x
