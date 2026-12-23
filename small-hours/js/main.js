@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { V, TAU, R, AXLE, PLUCK, toothX, clamp, ss, label, buildMechanism } from './mechanism.js';
+import { lights, V, TAU, R, AXLE, PLUCK, toothX, clamp, ss, label, buildMechanism } from './mechanism.js';
 import { loadAssets, buildWorkshop } from './workshop.js';
 import { Music } from './music.js';
 import { airs, FREE, TEETH, BAR, starter, harmonise, pack, unpack } from './tunes.js';
@@ -25,10 +25,10 @@ function reflections() {
 const CAP = 760, KEEP = 520;
 class Stars {
   constructor() {
-    const g = new THREE.BufferGeometry(), at = (n, k) => { const a = new THREE.BufferAttribute(new Float32Array(CAP * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
+    const g = {}, at = (n, k) => { const a = new THREE.BufferAttribute(new Float32Array(CAP * k), k); return g[n] = new THREE.InstancedBufferAttribute(a.array, k).setUsage(THREE.DynamicDrawUsage); };
     this.from = at('position', 3); this.to = at('aTo', 3); this.info = at('aI', 4); // born, air, lead, hue
     this.u = { uTime: { value: 0 }, uFree: { value: 0 }, uGlow: { value: 1 }, uPx: { value: 900 } }; this.n = 0; this.k = 0;
-    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec3 aTo; attribute vec4 aI; uniform float uTime,uFree,uGlow,uPx; varying vec3 vC; varying float vS;
+    this.points = lights(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec3 aTo; attribute vec4 aI; uniform float uTime,uFree,uGlow,uPx; varying vec3 vC; varying float vS;
       void main(){ float age=uTime-aI.x, h=fract(aI.w*7.31); float inside=aI.y<.5?1.:0.; float go=mix(smoothstep(.2,4.2,age),uFree,inside);
         vec3 hover=position+vec3(sin(aI.w*50.+uTime*.35)*.55,.35+1.15*h*min(1.,age*.5)+.05*sin(uTime*.8+h*30.),.25+.9*fract(h*13.)+cos(aI.w*31.+uTime*.3)*.4);
         vec3 a=mix(position,hover,smoothstep(0.,2.5,age)); vec3 mid=a+vec3(0.,3.,0.); vec3 p=mix(mix(a,mid,go),mix(mid,aTo,go),go);
@@ -228,12 +228,12 @@ function tick(dt) {
 }
 // If a headset cannot hold its frame rate, redraw the moving shadows less often, then thin out the dust and the indoor snow, and in the end stop redrawing the shadows. Never turn foveation on here.
 let slow = 0, seen = 0, thinned = false;
-function pace(ms) { if (!inXR() || ms > 200) return; seen++; if (ms > 16) slow++; if (seen >= 150) { if (slow > 30) { if (shadowEvery < 8) shadowEvery *= 2; else if (!thinned) { thinned = true; dust.visible = false; W.snow.geometry.setDrawRange(0, 350); } else if (lid > .99) shadowEvery = 1e9; } seen = slow = 0; } }
+function pace(ms) { if (!inXR() || ms > 200) return; seen++; if (ms > 16) slow++; if (seen >= 150) { if (slow > 30) { if (shadowEvery < 8) shadowEvery *= 2; else if (!thinned) { thinned = true; dust.visible = false; W.snow.geometry.instanceCount = 350; } else if (lid > .99) shadowEvery = 1e9; } seen = slow = 0; } }
 function frame(now) { const ms = now - prev; prev = now; pace(ms); tick(Math.min(.05, ms / 1000 || 0)); }
 
 function makeDust() {
-  const n = 260, p = new Float32Array(n * 3), r = new Float32Array(n); for (let i = 0; i < n; i++) { p.set([(Math.random() - .5) * 5, Math.random() * 3, (Math.random() - .5) * 5], i * 3); r[i] = Math.random(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aR', new THREE.BufferAttribute(r, 1));
-  dust = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uA: { value: .5 }, uPx: { value: 900 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aR; uniform float uTime,uPx; varying float v; void main(){ vec3 p=position; p.x+=sin(uTime*.13+aR*60.)*.4; p.y=mod(p.y+uTime*.02*(aR-.3),3.); p.z+=cos(uTime*.11+aR*40.)*.4; v=.35+.65*pow(.5+.5*sin(uTime*.7+aR*80.),3.); vec4 m=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(uPx*.010/-m.z,1.,6.); v*=smoothstep(.25,.7,-m.z); }', fragmentShader: `uniform float uA; varying float v; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(1.,.78,.5)*max(0.,1.-r)*v*uA*.6,1.);
+  const n = 260, p = new Float32Array(n * 3), r = new Float32Array(n); for (let i = 0; i < n; i++) { p.set([(Math.random() - .5) * 5, Math.random() * 3, (Math.random() - .5) * 5], i * 3); r[i] = Math.random(); } 
+  dust = lights({ position: new THREE.InstancedBufferAttribute(p, 3), aR: new THREE.InstancedBufferAttribute(r, 1) }, new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uA: { value: .5 }, uPx: { value: 900 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aR; uniform float uTime,uPx; varying float v; void main(){ vec3 p=position; p.x+=sin(uTime*.13+aR*60.)*.4; p.y=mod(p.y+uTime*.02*(aR-.3),3.); p.z+=cos(uTime*.11+aR*40.)*.4; v=.35+.65*pow(.5+.5*sin(uTime*.7+aR*80.),3.); vec4 m=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(uPx*.010/-m.z,1.,6.); v*=smoothstep(.25,.7,-m.z); }', fragmentShader: `uniform float uA; varying float v; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(1.,.78,.5)*max(0.,1.-r)*v*uA*.6,1.);
     #include <colorspace_fragment>
   }` })); dust.frustumCulled = false; deck.add(dust);
 }

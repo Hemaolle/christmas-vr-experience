@@ -15,6 +15,7 @@ button{font:inherit;font-size:18px;min-height:48px;padding:9px 24px;border-radiu
 button:hover{background:#f3d08c}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button[hidden]{display:none}
 button.quiet{background:rgba(11,10,22,.62);color:#ffeec9}button.quiet:hover{background:rgba(60,42,30,.8)}
 #load{width:200px;height:3px;border-radius:3px;background:rgba(255,238,201,.2);overflow:hidden;margin-bottom:16px;transition:opacity .6s}#bar{height:100%;background:#e2b765;transform:scaleX(0);transform-origin:left}.ready #load{opacity:0}
+#version{margin:4px 0 0;font-size:13px}
 #note{min-height:1.5em;margin:12px 0 0;font-size:15px}
 #hud{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:12px;padding:16px 14px max(20px,env(safe-area-inset-bottom))}
 #hud button{pointer-events:auto}#hud.gone button{pointer-events:none}#hud .row button{font-size:15px;min-height:44px;padding:7px 16px}
@@ -22,10 +23,10 @@ button.quiet{background:rgba(11,10,22,.62);color:#ffeec9}button.quiet:hover{back
 #wind{position:relative;min-width:210px;overflow:hidden;background:rgba(11,10,22,.7);color:#fff3d8}#wind i{position:absolute;inset:0;background:#9a5a1e;transform-origin:left;transform:scaleX(0)}#wind span{position:relative}#wind.low{animation:low 1s infinite alternate}@keyframes low{to{box-shadow:0 0 0 5px rgba(226,183,101,.45)}}
 @media (prefers-reduced-motion:reduce){#wind.low{animation:none;box-shadow:0 0 0 4px rgba(226,183,101,.5)}}
 </style>
-<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script></head>
+<script type="importmap">{"imports":{"./js/mechanism.js":"./js/mechanism.js?v=4","./js/workshop.js":"./js/workshop.js?v=4","./js/music.js":"./js/music.js?v=4","./js/tunes.js":"./js/tunes.js?v=4","three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script></head>
 <body><div id="stage"></div>
 <main id="ui"><h1>Small Hours</h1><p>You are the size of a thumb, inside a toymaker’s music box. Wind it up and see who wakes. Turn the sound on.</p>
 <div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div>
-<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Step inside</button></div><p id="note" role="status"></p></main>
+<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Step inside</button></div><p id="note" role="status"></p><p id="version">Version 4</p></main>
 <div id="hud" class="gone"><p id="say" role="status"></p><div class="row"><button id="next" class="quiet">Next tune</button><button id="clear" class="quiet" hidden>Clear the drum</button><button id="share" class="quiet" hidden>Copy link to my tune</button></div><button id="wind"><i></i><span>Hold to wind</span></button></div>
-<script type="module" src="./js/main.js"></script></body></html>
+<script type="module" src="./js/main.js?v=4"></script></body></html>

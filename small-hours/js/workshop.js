@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { TAU, V, ss, clamp } from './mechanism.js';
+import { lights, TAU, V, ss, clamp } from './mechanism.js';
 
 const S = 40, BENCH = -.5;                                             // one real metre is forty of ours; the bench top
 export const BOX = { x: 3.3, back: 2.9, front: -3.0, h: 1.95, t: .28 };
@@ -143,8 +143,8 @@ export function buildWorkshop(world, A) {
   W.hemi = new THREE.HemisphereLight('#6f86c8', '#6b3f22', 0); world.add(W.hemi);
 
   // ---------- snow that finds its way indoors at midnight ----------
-  const N = 900, sp = new Float32Array(N * 3), sr = new Float32Array(N); for (let i = 0; i < N; i++) { sp.set([(rnd() - .5) * 34, rnd() * 18, (rnd() - .5) * 34 - 5], i * 3); sr[i] = rnd(); } const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('aR', new THREE.BufferAttribute(sr, 1));
-  W.snowU = { uTime: { value: 0 }, uA: { value: 0 }, uPx: { value: 900 } }; W.snow = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: W.snowU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aR; uniform float uTime,uPx; varying float vA; void main(){ vec3 p=position; p.y=mod(p.y-uTime*(.35+.35*aR),18.); p.x+=sin(uTime*.4+aR*40.)*.8; p.z+=cos(uTime*.33+aR*70.)*.8; vA=smoothstep(0.,1.5,p.y)*smoothstep(18.,14.,p.y)*(.6+.4*sin(uTime*2.+aR*90.)); vec4 m=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=min(26.,uPx*(.035+.05*aR)/-m.z); vA*=smoothstep(.5,1.6,-m.z); }', fragmentShader: `uniform float uA; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=pow(max(0.,1.-r),1.6); gl_FragColor=vec4(vec3(.72,.85,1.)*a*vA*uA,1.);
+  const N = 900, sp = new Float32Array(N * 3), sr = new Float32Array(N); for (let i = 0; i < N; i++) { sp.set([(rnd() - .5) * 34, rnd() * 18, (rnd() - .5) * 34 - 5], i * 3); sr[i] = rnd(); }
+  W.snowU = { uTime: { value: 0 }, uA: { value: 0 }, uPx: { value: 900 } }; W.snow = lights({ position: new THREE.InstancedBufferAttribute(sp, 3), aR: new THREE.InstancedBufferAttribute(sr, 1) }, new THREE.ShaderMaterial({ uniforms: W.snowU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aR; uniform float uTime,uPx; varying float vA; void main(){ vec3 p=position; p.y=mod(p.y-uTime*(.35+.35*aR),18.); p.x+=sin(uTime*.4+aR*40.)*.8; p.z+=cos(uTime*.33+aR*70.)*.8; vA=smoothstep(0.,1.5,p.y)*smoothstep(18.,14.,p.y)*(.6+.4*sin(uTime*2.+aR*90.)); vec4 m=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=min(26.,uPx*(.035+.05*aR)/-m.z); vA*=smoothstep(.5,1.6,-m.z); }', fragmentShader: `uniform float uA; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=pow(max(0.,1.-r),1.6); gl_FragColor=vec4(vec3(.72,.85,1.)*a*vA*uA,1.);
     #include <colorspace_fragment>
   }` })); W.snow.frustumCulled = false; world.add(W.snow);
 
