@@ -31,8 +31,8 @@ function plateTexture() {                                             // engrave
 }
 export function label(w, h, px = 1024) {
   const c = document.createElement('canvas'); c.width = px; c.height = Math.round(px * h / w); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, opacity: 0 })); m.renderOrder = 9; let was = null;
-  m.say = (lines, size = 58) => { const k = lines.join('|'); if (k === was) return; was = k; const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic ${size}px Georgia, serif`; const tw = Math.max(...lines.map(l => g.measureText(l).width)) + size * 1.4, th = Math.min(c.height, lines.length * size * 1.25 + size * .7); g.fillStyle = 'rgba(14,9,20,.72)'; g.beginPath(); g.roundRect((c.width - tw) / 2, (c.height - th) / 2, tw, th, size * .6); g.fill(); g.fillStyle = '#ffeec9'; g.shadowColor = 'rgba(20,8,0,.95)'; g.shadowBlur = 10; lines.forEach((l, i) => { const y = c.height / 2 + (i - (lines.length - 1) / 2) * size * 1.25; g.fillText(l, c.width / 2, y); g.fillText(l, c.width / 2, y); }); t.needsUpdate = true; };
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, opacity: 0 })); m.renderOrder = 9; m.visible = false; let was = null;
+  m.say = (lines, size = 58) => { const k = lines.join('|'); if (k === was) return; was = k; const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic ${size}px Georgia, serif`; g.lineJoin = 'round'; g.lineWidth = size * .16; g.strokeStyle = 'rgba(18,10,16,.9)'; g.fillStyle = '#ffeec9'; lines.forEach((l, i) => { const y = c.height / 2 + (i - (lines.length - 1) / 2) * size * 1.25; g.strokeText(l, c.width / 2, y); g.fillText(l, c.width / 2, y); }); t.needsUpdate = true; };
   return m;
 }
 
