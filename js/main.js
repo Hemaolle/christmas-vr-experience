@@ -7,15 +7,15 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = s => document
 const test = new URLSearchParams(location.search).has('test');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: test });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor('#050a1c'); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(0); // at high settings the Quest 2 shows a faint dark box over the view
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor('#050a1c'); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(0); // foveation draws the edges in coarse tiles, which show on the Quest 2 as a shape around the tree lights
 $('#stage').append(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, .05, 900), rig = new THREE.Group(); rig.add(camera); scene.add(rig); camera.position.set(0, 1.6, 0);
 
 // ---------- build the world, one piece per frame so the page stays alive ----------
-const music = new Music(); let tree, sleigh, props, sparks, orbs, train = 0;
+const music = new Music(); let tree, lanterns, sleigh, props, sparks, orbs, train = 0;
 const trees = W.planForest(), steps = [
   () => W.buildSky(scene), () => W.buildGround(scene, trees), () => W.buildForest(scene, trees), () => { tree = W.buildGreatTree(scene); }, () => W.buildCabin(scene),
-  () => W.buildDeer(scene), () => { sleigh = W.buildSleigh(scene); }, () => { props = W.buildProps(scene); }, () => W.buildLanterns(scene), () => W.buildSkyText(scene, ['Merry', 'Christmas']),
+  () => W.buildDeer(scene), () => { sleigh = W.buildSleigh(scene); }, () => { props = W.buildProps(scene); }, () => { lanterns = W.buildLanterns(scene); }, () => W.buildSkyText(scene, ['Merry', 'Christmas']),
   () => { W.buildSnow(scene); sparks = new Sparks(); scene.add(sparks.points); makeOrbs(); makeWisp(); makeHands(); },
 ];
 let built = 0, heard = 0; const progress = () => { $('#bar').style.transform = `scaleX(${(built / steps.length) * .6 + heard * .4})`; };
@@ -144,6 +144,7 @@ function story(dt) {
     U.uText.value = ss(M.peace + 14, M.peace + 23, t);
     if (s === 'after') { U.uText.value = 1; }
   }
+  lanterns.visible = U.uLantern.value >= 0;
   // the star
   const w = wisp.position; let show = 1, sc = 1;
   if (s === 'play') { wispAt(t, w); sc = 1 + 3 * ss(1, 5, t); show = t < M.bridge + .4 ? 1 : 0; }
@@ -223,17 +224,20 @@ function frame(now) {
 function tick(dt) {
   if (built < steps.length) { steps[built++](); progress(); if (built === steps.length) ready(); return; }
   U.uTime.value += dt; const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; move(dt); rig.updateMatrixWorld(true); camera.getWorldPosition(eye); camera.getWorldQuaternion(headQ);
+  const eyeVp = renderer.xr.isPresenting && cam.cameras?.[0]?.viewport; U.uVp.value.set(eyeVp ? eyeVp.z : renderer.domElement.width, eyeVp ? eyeVp.w : renderer.domElement.height);
   U.uPx.value = (renderer.xr.isPresenting && cam.cameras?.[0]?.viewport ? cam.cameras[0].viewport.w : renderer.domElement.height) * .5;
   if (state === 'play') { T = scrub ?? music.time; music.follow(T, heardEvent); } else if (state === 'after') T = M.end + 5 + restT;
   beat *= Math.exp(-dt * 5); flash *= Math.exp(-dt * 1.3); U.uBeat.value += (beat - U.uBeat.value) * Math.min(1, dt * 25); U.uFlash.value = flash * .25;
-  if (settle > 0 && !(settle -= 1)) spot.snap = true; follow(dt); handle(dt); story(dt); sparks.flush(); music.listen(eye, V(0, 0, -1).applyQuaternion(headQ), BU.set(0, 1, 0).applyQuaternion(headQ)); renderer.render(scene, camera);
+  if (settle > 0 && !(settle -= 1)) spot.snap = true; follow(dt); tree.arrange(eye); handle(dt); story(dt); sparks.flush(); music.listen(eye, V(0, 0, -1).applyQuaternion(headQ), BU.set(0, 1, 0).applyQuaternion(headQ)); renderer.render(scene, camera);
 }
 function ready() { renderer.compile(scene, camera); check(); }
-// If a headset cannot hold its frame rate, thin out the far forest and the snowfall rather than stutter.
-let slow = 0, seen = 0, level = 0;
+// If a headset cannot hold its frame rate, draw less: first the far forest and the snowfall, then, from the next
+// visit to VR, slightly fewer pixels everywhere. Never foveation: its tile edges show as a plus shape in the tree lights.
+let slow = 0, seen = 0, level = 0, sharp = 1; try { sharp = +localStorage.getItem('sharp') || 1; } catch {}
 function pace(ms) {
-  if (!renderer.xr.isPresenting || ms > 200) return; seen++; if (ms > 16) slow++;
-  if (seen >= 150) { if (slow > 30 && level < 3) { level++; const f = scene.userData.far, s = scene.userData.snow; f.count = Math.floor(f.count * .72); s.geometry.setDrawRange(0, [2600, 1800, 1200, 900][level]); if (level === 3) renderer.xr.setFoveation(.3); } seen = slow = 0; }
+  if (!renderer.xr.isPresenting || ms > 200) return; seen++; if (ms > 16) slow++; if (seen < 150) return;
+  if (slow > 30 && level < 4) { level++; for (const f of scene.userData.forest) f.count = Math.ceil(f.count * .75); scene.userData.snow.geometry.instanceCount = [2600, 1800, 1200, 900, 700][level]; if (level === 4) { sharp = Math.max(.7, sharp - .12); try { localStorage.setItem('sharp', sharp); } catch {} } }
+  seen = slow = 0;
 }
 const check = () => { if (built === steps.length && loaded) document.body.classList.add('ready'); }; let loaded = false;
 music.load(w => { heard += w; progress(); }).catch(e => console.warn(e)).finally(() => { loaded = true; heard = 1; progress(); check(); });
@@ -244,6 +248,7 @@ const vr = $('#vr'), note = $('#note'), framed = window.self !== window.top, hea
 let session = null;
 async function enter() {
   music.unlock(); if (session) return session.end();
+  renderer.xr.setFramebufferScaleFactor(sharp);
   try { session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] }); }
   catch (e) { note.textContent = 'VR did not start: ' + e.message; return; }
   session.addEventListener('end', () => { session = null; rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); camera.position.set(0, 1.6, 0); spot.snap = true; resize(); $('#ui').classList.toggle('gone', begun()); });

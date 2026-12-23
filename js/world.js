@@ -1,6 +1,6 @@
 // Everything you can see. All shapes and textures are generated here; nothing is downloaded.
 import * as THREE from 'three';
-import { U, TREE, CABIN, MOON, LIGHT, HASH, lit, Builder, smin, cone, sculpt, lamps, rand, ss } from './kit.js';
+import { U, TREE, CABIN, MOON, LIGHT, HASH, lit, Builder, smin, cone, sculpt, lamps, quads, QUAD, rand, ss } from './kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const R = rand(1224);
@@ -13,6 +13,13 @@ export function groundY(x, z) {
   return y + ss(48, 120, d) * (9 + 7 * Math.sin(Math.atan2(z, x) * 3 + 1) + 4 * Math.sin(Math.atan2(z, x) * 7));
 }
 
+let noiseMap = null;
+/** Smooth tiling noise, two independent layers in r and g. A texture lookup is far cheaper than computing it per pixel. */
+function noise() {
+  if (noiseMap) return noiseMap; const N = 128, d = new Uint8Array(N * N * 4), r = rand(5), G = [0, 1].map(() => Float32Array.from({ length: 32 * 32 }, r)), f = t => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let k = 0; k < 2; k++) { const u = x / 4, v = y / 4, i = u | 0, j = v | 0, a = f(u - i), b = f(v - j), at = (p, q) => G[k][(p & 31) + (q & 31) * 32]; d[(y * N + x) * 4 + k] = 255 * ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b); }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return noiseMap = t;
+}
 export function buildSky(scene) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: U,
@@ -25,7 +32,8 @@ export function buildSky(scene) {
       #include <colorspace_fragment>
       // a little noise hides banding in the dark gradient
       gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)-.5)/255.*1.5; }`,
-  })); dome.renderOrder = -10; dome.frustumCulled = false; scene.add(dome);
+  })); dome.renderOrder = 10; // after everything solid, so only the sky you can see is painted
+  dome.frustumCulled = false; scene.add(dome);
 
   const stars = [];
   for (let i = 0; i < 1500; i++) {
@@ -35,7 +43,7 @@ export function buildSky(scene) {
     if (v.dot(MOON) > .985) continue;
     stars.push({ p: v.multiplyScalar(420).toArray(), c: ['#ffffff', '#cfe0ff', '#ffe9cf'][i % 3], s: (.7 + 2.3 * Math.pow(R(), 7)) * 1.7 });
   }
-  const st = lamps(stars, 'on=1.9; w=vec4(position,1.);', { halo: .5 }); st.renderOrder = -9; scene.add(st);
+  const st = lamps(stars, 'on=1.9;', { halo: .5 }); st.renderOrder = -9; scene.add(st);
 
   const moon = new THREE.Mesh(new THREE.PlaneGeometry(74, 74), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
@@ -57,10 +65,10 @@ export function buildSky(scene) {
       p.setXYZ(i, Math.sin(a) * rr, y0 + v * h + 14 * Math.sin(u * 5 + seed), -Math.cos(a) * rr);
     }
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...U, uS: { value: seed }, uC: { value: new THREE.Color(tint) } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { ...U, uN: { value: noise() }, uS: { value: seed }, uC: { value: new THREE.Color(tint) } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `uniform float uTime,uS; varying vec2 v; void main(){ v=uv; vec3 p=position; p.xz*=1.+.05*sin(uTime*.13+uv.x*8.+uS)+.02*sin(uTime*.31+uv.x*23.);
         p.y+=6.*sin(uTime*.17+uv.x*6.+uS); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
-      fragmentShader: `${HASH} uniform float uTime,uS,uAurora,uBeat; uniform vec3 uC; varying vec2 v; void main(){
+      fragmentShader: `uniform sampler2D uN; float n1(float x){ return texture2D(uN,vec2(x/32.,.37)).r; } uniform float uTime,uS,uAurora,uBeat; uniform vec3 uC; varying vec2 v; void main(){
         float x=v.x*26.+uS*7.; float fold=n1(x*.35+uTime*.10), ray=n1(x*3.1-uTime*.35)*.55+n1(x*9.+uTime*.5)*.45;
         float len=.35+.65*fold; float y=v.y/len; float body=smoothstep(0.,.10,v.y)*exp(-y*2.6)*(.12+1.9*ray*ray*ray*1.7);
         body*=smoothstep(.0,.12,v.x)*smoothstep(1.,.88,v.x)*(.25+.95*smoothstep(.25,.75,fold))*(1.-smoothstep(.8,1.,v.y));
@@ -99,12 +107,12 @@ export function buildGround(scene, trees) {
   for (let i = 0; i < rings.length - 1; i++) for (let a = 0; a < A; a++) { const b = (a + 1) % A, p = i * A; I.push(p + a, p + b, p + A + a, p + b, p + A + b, p + A + a); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...U, uMap: { value: groundTexture(trees) } },
-    vertexShader: `varying vec3 w,n; void main(){ w=position; n=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
-    fragmentShader: `${LIGHT}${HASH} uniform sampler2D uMap; varying vec3 w,n; void main(){
-      vec3 e=cameraPosition-w; float d=length(e); vec3 N=normalize(n);
-      float near=exp(-d*.12); vec2 q=w.xz; N.xz+=near*.20*vec2(n2(q*2.3)-.5,n2(q*2.3+40.)-.5)+near*.22*vec2(n2(q*11.)-.5,n2(q*11.+7.)-.5); N=normalize(N);
-      vec3 L=lightAt(w,N); vec2 uv=vec2(w.x/64.+.5,.5-(w.z+8.)/64.); vec3 sh=vec3(1.); if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.) sh=texture2D(uMap,uv).rgb;
+    uniforms: { ...U, uMap: { value: groundTexture(trees) }, uN: { value: noise() } },
+    vertexShader: `${LIGHT} varying vec3 w,n,vL; void main(){ w=position; n=normal; vL=lightAt(w,normalize(n)); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+    fragmentShader: `${LIGHT}${HASH} uniform sampler2D uMap,uN; varying vec3 w,n,vL; void main(){
+      vec3 e=cameraPosition-w; float d=length(e);
+      vec2 q=w.xz; float near=exp(-d*.12); vec2 b=(texture2D(uN,q*.072).rg-.5)*.20+(texture2D(uN,q*.344).rg-.5)*.22;
+      vec3 L=vL*(1.+near*dot(b,vec2(1.1,-1.7))); vec2 uv=vec2(w.x/64.+.5,.5-(w.z+8.)/64.); vec3 sh=vec3(1.); if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.) sh=texture2D(uMap,uv).rgb;
       vec3 c=film(vec3(.86,.91,1.)*L*sh);
       if(d<13.){ vec2 g=floor(q*70.); float s=h21(g); if(s>.988){ float tw=pow(.5+.5*sin(s*9000.+dot(e,vec3(7.,5.,6.))*2.2),14.); vec2 f=fract(q*70.)-.5;
         c+=tw*smoothstep(.45,.1,length(f))*(1.-d/13.)*(vec3(.55,.7,1.)+L*1.2); } }
@@ -147,12 +155,14 @@ export function buildForest(scene, trees) {
   const near = trees.filter(t => t.d < 30), far = trees.filter(t => t.d >= 30), M = new THREE.Matrix4(), q = new THREE.Quaternion(), lights = [];
   const sway = `float sw=pos.y*pos.y*.012*sin(uTime*.7+instanceMatrix[3].x); pos.x+=sw; pos.z+=sw*.6;
     float wf=uForest*1.25-(length(instanceMatrix[3].xz+vec2(0.,5.))-13.)/95., wk=smoothstep(0.,.12,wf); col.a=.04*wk; col.rgb*=mix(vec3(1.),vec3(1.4,1.,.58),wk*col.r);`;
-  const put = (list, geos) => geos.forEach((g, gi) => {
-    const sub = list.filter((_, i) => i % geos.length === gi), m = new THREE.InstancedMesh(g, lit({}, {}, '', sway), sub.length);
+  // Split by direction from the clearing, so the trees behind you are not drawn at all.
+  scene.userData.forest = [];
+  const put = (list, geos, sectors, defs) => { const mats = lit(defs, {}, '', sway); geos.forEach((g, gi) => { for (let k = 0; k < sectors; k++) {
+    const sub = list.filter((t, i) => i % geos.length === gi && Math.floor((Math.atan2(t.z + 5, t.x) / TAU + .5) * sectors * .99999) === k); if (!sub.length) continue; const m = new THREE.InstancedMesh(g, mats, sub.length);
     sub.forEach((t, i) => { q.setFromAxisAngle(V(0, 1, 0), t.a); m.setMatrixAt(i, M.compose(V(t.x, t.y - .1, t.z), q, V(t.s * (.92 + .3 * R()), t.s, t.s * (.92 + .3 * R())))); });
-    m.frustumCulled = false; scene.add(m); if (list === far) scene.userData.far = m;
-  });
-  put(near, [pineGeometry(11, 8, 3), pineGeometry(10, 7, 8), pineGeometry(12, 8, 5)]); put(far, [pineGeometry(5, 6, 4)]);
+    m.computeBoundingSphere(); m.boundingSphere.radius += .5; scene.add(m); if (defs.FAR) scene.userData.forest.push(m);
+  } }); };
+  put(near, [pineGeometry(11, 8, 3), pineGeometry(10, 7, 8), pineGeometry(12, 8, 5)], 6, {}); const dim = pineGeometry(5, 6, 4); for (const [a, b] of [[30, 48], [48, 72], [72, 999]]) put(far.filter(t => t.d >= a && t.d < b), [dim], 12, { FAR: 1 });
   for (const t of trees) { const n = t.d < 26 ? 64 : t.d < 45 ? 16 : t.d < 70 ? 7 : 3;
     const pal = R() < .7 ? WARM : JEWEL;
     for (let i = 0; i < n; i++) { const u = Math.pow((i + .5) / n, 1.25) * .84, a = i * 2.4 + t.a, r = (.285 * Math.pow(1 - u, .85) + .02) * t.s;
@@ -207,14 +217,19 @@ export function buildGreatTree(scene) {
     }`,
   });
   const m = new THREE.InstancedMesh(g, mat, spots.length), M = new THREE.Matrix4(), q = new THREE.Quaternion();
-  spots.forEach((s, i) => { q.setFromEuler(new THREE.Euler(s.droop, s.a, 0, 'YXZ')); m.setMatrixAt(i, M.compose(V(Math.sin(s.a) * s.r0, s.y, Math.cos(s.a) * s.r0), q, V(s.len * 1.15, s.len * 1.1, s.len * 1.3))); });
+  const boughs = spots.map(s => { q.setFromEuler(new THREE.Euler(s.droop, s.a, 0, 'YXZ')); const o = V(Math.sin(s.a) * s.r0, s.y, Math.cos(s.a) * s.r0), m = new THREE.Matrix4().compose(o, q, V(s.len * 1.15, s.len * 1.1, s.len * 1.3)); return { m, a: s.a, tip: V(Math.sin(s.a) * (s.r0 + s.len * .6), s.y, Math.cos(s.a) * (s.r0 + s.len * .6)), d: 0 }; });
+  // Nearest boughs first, and none on the far side: hidden needles then cost the headset almost nothing.
+  const from = V(1e9, 0, 0), arrange = eye => {
+    if (Math.hypot(eye.x - from.x, eye.z - from.z) < .35) return; from.copy(eye); const x = eye.x - TREE.x, y = eye.y, z = eye.z - TREE.z, az = Math.atan2(x, z);
+    const seen = boughs.filter(b => Math.cos(b.a - az) > -.35 || b.tip.y > 8.6); for (const b of seen) b.d = Math.hypot(b.tip.x - x, b.tip.y - y, b.tip.z - z); seen.sort((a, b) => a.d - b.d).forEach((b, i) => m.setMatrixAt(i, b.m)); m.count = seen.length; m.instanceMatrix.needsUpdate = true;
+  }; arrange(V(0, 1.6, 0)); m.renderOrder = 5;
   m.frustumCulled = false; G.add(m);
 
   const lights = [], n = 860, W = TREE.toArray();
   for (let i = 0; i < n; i++) { const u = i / n, y = .8 + 8.9 * (1 - Math.sqrt(1 - u * .985)), a = u * TAU * 15 + (R() - .5) * .12, r = treeR(y) * (.97 + .07 * R()) + .12;
     lights.push({ p: [W[0] + Math.sin(a) * r, y - .06 + .05 * Math.sin(i * .7), W[2] + Math.cos(a) * r], c: i % 4 ? WARM[i % 4] : JEWEL[(i / 4 | 0) % 5], s: .19, k: y / 10 }); }
   scene.add(lamps(lights, `float f=uTree*1.02-key; on=smoothstep(0.,.02,f)*(1.+3.*smoothstep(.06,.0,f)*step(0.,f)+.45*uBeat);
-    float wave=.5+.5*sin(key*22.-uTime*3.2+atan(position.x,position.z+9.)*2.); on*=mix(1.,.45+1.25*wave,uParty);`));
+    float wave=.5+.5*sin(key*22.-uTime*3.2+atan(aP.x,aP.z+9.)*2.); on*=mix(1.,.45+1.25*wave,uParty);`));
 
   // ornaments
   const spotsO = []; for (let i = 0; i < 120; i++) { const u = (i + .5) / 120, y = 1.0 + 8.1 * (1 - Math.sqrt(1 - u * .97)), a = i * 2.39996, r = treeR(y) * .97 + .04; spotsO.push([Math.sin(a) * r, y - .22, Math.cos(a) * r, .10 + .06 * R()]); }
@@ -233,20 +248,20 @@ export function buildGreatTree(scene) {
   const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + Math.PI / 2, r = i % 2 ? .2 : .5; sh[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
   const top = new THREE.Mesh(new Builder().add(new THREE.ExtrudeGeometry(sh, { depth: .04, bevelThickness: .1, bevelSize: .12, bevelOffset: -.12, bevelSegments: 1 }), '#ffcf5c', { at: [0, 0, -.02], glow: .75, paint: (v, n, c) => { c.multiplyScalar(.7 + .5 * Math.max(0, n.y * .5 + n.x * .4 + .5)); } }).geometry(), lit());
   top.position.set(0, TREE_H + .35, 0); G.add(top);
-  return { group: G, top, topWorld: V(TREE.x, TREE_H + .35, TREE.z) };
+  return { group: G, arrange, top, topWorld: V(TREE.x, TREE_H + .35, TREE.z) };
 }
 
 /** Shiny baubles: a tiny made-up night sky is reflected in the shader. */
 export function glass(alpha = false) {
   return new THREE.ShaderMaterial({
     uniforms: U, transparent: alpha, depthWrite: !alpha,
-    vertexShader: `varying vec3 w,n,c; varying float g; ${alpha ? 'attribute float aG;' : ''} void main(){ mat4 M=modelMatrix*instanceMatrix; vec4 q=M*vec4(position,1.); w=q.xyz; n=normalize(mat3(M)*normal); c=instanceColor; g=${alpha ? 'aG' : '0.'}; gl_Position=projectionMatrix*viewMatrix*q; }`,
-    fragmentShader: `${LIGHT} varying vec3 w,n,c; varying float g; void main(){ vec3 N=normalize(n),E=normalize(cameraPosition-w),r=reflect(-E,N); float f=pow(1.-max(0.,dot(N,E)),3.);
+    vertexShader: `${LIGHT} varying vec3 w,n,c,vL; varying float g; ${alpha ? 'attribute float aG;' : ''} void main(){ mat4 M=modelMatrix*instanceMatrix; vec4 q=M*vec4(position,1.); w=q.xyz; n=normalize(mat3(M)*normal); c=instanceColor; g=${alpha ? 'aG' : '0.'}; vL=lightAt(w,n); gl_Position=projectionMatrix*viewMatrix*q; }`,
+    fragmentShader: `${LIGHT} varying vec3 w,n,c,vL; varying float g; void main(){ vec3 N=normalize(n),E=normalize(cameraPosition-w),r=reflect(-E,N); float f=pow(1.-max(0.,dot(N,E)),3.);
       vec3 env=mix(vec3(.05,.08,.18),vec3(.02,.035,.10),r.y*.5+.5)+vec3(.30,.36,.50)*smoothstep(-.02,-.6,r.y);
       env+=vec3(1.,.95,.85)*3.*smoothstep(.985,.995,dot(r,vec3(${MOON.toArray()})));
       float dots=smoothstep(.75,1.,sin(r.x*19.+r.y*7.)*sin(r.y*17.)*sin(r.z*15.+2.)); env+=vec3(1.,.6,.25)*(dots*3.+.35)*(.15+uGlow);
       env+=vec3(1.,.55,.2)*.5*smoothstep(.2,.9,-r.y*.3+r.z*.4+.4)*uGlow; env+=vec3(.05,.5,.32)*uAurora*smoothstep(.1,.7,r.y)*.6;
-      vec3 k=c*(lightAt(w,N)*.55)+env*mix(c*1.25+.06,vec3(1.),f)+c*g*2.2;
+      vec3 k=c*(vL*.55)+env*mix(c*1.25+.06,vec3(1.),f)+c*g*2.2;
       gl_FragColor=vec4(film(k),${alpha ? 'clamp(.38+f*.9+g+dot(env,vec3(.12)),0.,1.)' : '1.'});
       #include <colorspace_fragment>
     }`,
@@ -287,10 +302,10 @@ export function buildCabin(scene) {
   for (let i = 0; i <= 12; i++) add(V(2.98, h - .12, d / 2 + .5 - i * .38), i);
   scene.add(lamps(L, 'on=1.+.4*uBeat;'));
   // chimney smoke
-  const sm = new THREE.BufferGeometry(), N = 16, c = V(1.35, h + 2.75, -.7).applyMatrix4(m.matrixWorld); sm.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: N }, () => c.toArray()).flat(), 3)); sm.setAttribute('k', new THREE.Float32BufferAttribute(Array.from({ length: N }, (_, i) => i / N), 1));
-  const S = new THREE.Points(sm, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
-    vertexShader: `uniform float uTime,uPx; attribute float k; varying float a; void main(){ float t=fract(k+uTime*.045); vec3 p=position+vec3(.9*t*t*2.+.25*sin(t*9.+k*20.)*t,6.*t,-.5*t); vec4 mv=viewMatrix*vec4(p,1.); a=smoothstep(0.,.1,t)*(1.-t)*.17; gl_PointSize=min(220.,uPx*projectionMatrix[1][1]*(.5+2.6*t)/-mv.z); gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: `varying float a; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; gl_FragColor=vec4(.62,.68,.82,a*pow(1.-r,1.4)); }` })); S.frustumCulled = false; S.renderOrder = 3; scene.add(S);
+  const N = 16, sm = quads([['k', Array.from({ length: N }, (_, i) => i / N), 1]]), c = V(1.35, h + 2.75, -.7).applyMatrix4(m.matrixWorld);
+  const S = new THREE.Mesh(sm, new THREE.ShaderMaterial({ uniforms: { ...U, uC: { value: c } }, transparent: true, depthWrite: false,
+    vertexShader: `${QUAD} uniform vec3 uC; uniform float uTime,uPx; attribute float k; varying float a; void main(){ float t=fract(k+uTime*.045); vec3 p=uC+vec3(.9*t*t*2.+.25*sin(t*9.+k*20.)*t,6.*t,-.5*t); vec4 mv=viewMatrix*vec4(p,1.); a=smoothstep(0.,.1,t)*(1.-t)*.17; gl_Position= mv.z>-.05 ? GONE : spread(projectionMatrix*mv,min(400.,uPx*projectionMatrix[1][1]*(.5+2.6*t)/-mv.z)); }`,
+    fragmentShader: `varying float a; varying vec2 vQ; void main(){ float r=length(vQ-.5)*2.; if(r>1.) discard; gl_FragColor=vec4(.62,.68,.82,a*pow(1.-r,1.4)); }` })); S.frustumCulled = false; S.renderOrder = 3; scene.add(S);
 }
 
 // ---- reindeer ----
@@ -370,7 +385,7 @@ export function buildProps(scene) {
     for (const a of [-1, 1]) for (const c of [-1, 1]) b.box(.022, .33, .022, '#20242c', { at: [a * .115, 1.73, c * .115] }); b.add(new THREE.ConeGeometry(.23, .16, 4), '#20242c', { at: [0, 1.97, 0], rot: [0, Math.PI / 4, 0] }).add(new THREE.ConeGeometry(.21, .13, 4), snow, { at: [0, 2.02, 0], rot: [0, Math.PI / 4, 0] });
     b.torus(.1, .035, '#1f5138', { at: [0, 1.36, .07] }, 16, 6).ball(.03, '#d4142a', { at: [0, 1.28, .1] }, 7, 5).pop(); }
   scene.add(new THREE.Mesh(b.geometry(), lit()));
-  scene.add(lamps([-1, 1].map(s => ({ p: [2.3 * s, 1.74, -4.2], c: '#ffb04a', s: 1.15 })), 'on=.55+.08*sin(uTime*7.+position.x);', { halo: .9 }));
+  scene.add(lamps([-1, 1].map(s => ({ p: [2.3 * s, 1.74, -4.2], c: '#ffb04a', s: 1.15 })), 'on=.55+.08*sin(uTime*7.+aP.x);', { halo: .9 }));
 
   // toy train around the tree
   const T = new THREE.Group(); T.position.set(TREE.x, .03, TREE.z); scene.add(T); const r = 4.15, tb = new Builder();
@@ -386,14 +401,14 @@ export function buildProps(scene) {
 }
 
 export function buildSnow(scene) {
-  const n = 2600, P = []; for (let i = 0; i < n; i++) P.push(Math.random(), Math.random(), Math.random()); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
-    vertexShader: `uniform float uTime,uPx,uGlow,uTree,uSnow; varying vec4 c; void main(){ vec3 B=vec3(26.,13.,26.); float k=position.x*37.;
-      vec3 p=position*B; p.y-=uTime*(.45+.35*fract(k)); p.x+=uTime*.22+.35*sin(uTime*.6+k*3.); p.z+=.35*cos(uTime*.5+k*5.);
+  const n = 2600, P = []; for (let i = 0; i < n; i++) P.push(Math.random(), Math.random(), Math.random()); 
+  const m = new THREE.Mesh(quads([['aP', P, 3]]), new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
+    vertexShader: `${QUAD} uniform float uTime,uPx,uGlow,uTree,uSnow; attribute vec3 aP; varying vec4 c; void main(){ vec3 B=vec3(26.,13.,26.); float k=aP.x*37.;
+      vec3 p=aP*B; p.y-=uTime*(.45+.35*fract(k)); p.x+=uTime*.22+.35*sin(uTime*.6+k*3.); p.z+=.35*cos(uTime*.5+k*5.);
       p=mod(p-cameraPosition+B*.5,B)-B*.5+cameraPosition; vec4 mv=viewMatrix*vec4(p,1.); float d=-mv.z; float px=uPx*projectionMatrix[1][1]*(.018+.014*fract(k*7.))/max(d,.3);
       float on=step(fract(k*3.7),uSnow)*smoothstep(.35,1.1,d)*smoothstep(13.,8.,length(p.xz-cameraPosition.xz)); vec3 q=p-vec3(0.,clamp(p.y,1.,1.+7.*uTree),-9.);
-      c=vec4(vec3(.62,.72,.95)+vec3(1.,.55,.2)*uGlow*3./(1.+.25*dot(q,q)), on*.8*min(1.,px/2.2)); gl_PointSize=clamp(px,2.2,16.); gl_Position=(on<.01||p.y<0.)?vec4(2.,2.,2.,1.):projectionMatrix*mv; }`,
-    fragmentShader: `varying vec4 c; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; gl_FragColor=vec4(c.rgb,c.a*smoothstep(1.,.35,r)); }` }));
+      c=vec4(vec3(.62,.72,.95)+vec3(1.,.55,.2)*uGlow*3./(1.+.25*dot(q,q)), on*.8*min(1.,px/2.2)); gl_Position=(on<.01||p.y<0.||d<.1)?GONE:spread(projectionMatrix*mv,clamp(px,2.2,16.)); }`,
+    fragmentShader: `varying vec4 c; varying vec2 vQ; void main(){ float r=length(vQ-.5)*2.; if(r>1.) discard; gl_FragColor=vec4(c.rgb,c.a*smoothstep(1.,.35,r)); }` }));
   m.frustumCulled = false; m.renderOrder = 5; scene.userData.snow = m; scene.add(m);
 }
 

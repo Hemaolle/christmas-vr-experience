@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 export const U = {
   uTime: { value: 0 }, uTree: { value: 0 }, uGlow: { value: 0 }, uForest: { value: 0 }, uAurora: { value: .25 },
-  uBeat: { value: 0 }, uParty: { value: 0 }, uFlash: { value: 0 }, uPx: { value: 900 }, uSnow: { value: .7 },
+  uBeat: { value: 0 }, uParty: { value: 0 }, uFlash: { value: 0 }, uPx: { value: 900 }, uVp: { value: new THREE.Vector2(1600, 900) }, uSnow: { value: .7 },
   uLantern: { value: -1 }, uWisp: { value: new THREE.Vector3(0, 1.4, -.8) }, uWispOn: { value: 1 }, uText: { value: 0 },
 };
 export const TREE = new THREE.Vector3(0, 0, -9);
@@ -27,10 +27,12 @@ vec3 lightAt(vec3 p, vec3 n){
   vec2 away = p.xz - q.xz; q.xz += normalize(away + 1e-4) * min(length(away)*.9, 2.6 * (1. - q.y/10.5));
   vec3 tint = mix(vec3(1.35,.72,.30), vec3(1.3,.62+.25*sin(uTime*.9),.45+.3*sin(uTime*.7+2.)), uParty*.6);
   c += warmAt(p, n, q, tint * uGlow * (1.15 + .4*uBeat), .17);
+  #ifndef FAR
   c += warmAt(p, n, vec3(-9.2,1.5,-10.2), vec3(1.5,.70,.25), .16);  // cabin windows
   c += warmAt(p, n, vec3(-2.3,1.75,-4.2), vec3(.85,.42,.15), .5);  // two lanterns by the path
   c += warmAt(p, n, vec3( 2.3,1.75,-4.2), vec3(.85,.42,.15), .5);
   c += warmAt(p, n, uWisp, vec3(.55,.40,.22) * uWispOn, .8);
+  #endif
   c += vec3(.9,.8,.6) * uFlash;
   return c;
 }
@@ -44,6 +46,18 @@ float n1(float x){ float i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(h11
 float n2(vec2 x){ vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 `;
+
+/**
+ * Little camera-facing squares, one instance per light. They stand in for GL points, which vanish whole
+ * the moment their centre leaves the view and so make lights pop at the edges of a headset's lenses.
+ * In the shader: corner runs -.5 to .5, and size is in pixels.
+ */
+export function quads(attrs) {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  let n = 0; for (const [k, a, size] of attrs) { g.setAttribute(k, new THREE.InstancedBufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), size)); n = a.length / size; } g.instanceCount = n; return g;
+}
+export const QUAD = `uniform vec2 uVp; varying vec2 vQ; const vec4 GONE = vec4(2.,2.,2.,1.);
+vec4 spread(vec4 clip, float size){ vQ = position.xy + .5; clip.xy += position.xy * size * 2. / uVp * clip.w; return clip; }`;
 
 /** Lit, vertex-coloured material. aCol.a is how much the surface glows on its own. */
 export function lit(defs = {}, extra = {}, head = '', move = '') {
@@ -154,20 +168,18 @@ export function sculpt(f, lo, hi, s, paint) {
 // ---- points of light ----
 /** A set of small lamps. `rule` is GLSL that sets float on (0..1) and may tint c. */
 export function lamps(list, rule, { halo = 1 } = {}) {
-  const g = new THREE.BufferGeometry(), P = [], C = [], K = [];
+  const P = [], C = [], K = [];
   for (const l of list) { P.push(...l.p); const c = new THREE.Color(l.c); C.push(c.r, c.g, c.b); K.push(l.s, Math.random(), l.k || 0); }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(C, 3));
-  g.setAttribute('aK', new THREE.Float32BufferAttribute(K, 3));
-  const m = new THREE.Points(g, new THREE.ShaderMaterial({
+  const m = new THREE.Mesh(quads([['aP', P, 3], ['aC', C, 3], ['aK', K, 3]]), new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `uniform float uTime,uTree,uForest,uBeat,uParty,uPx,uFlash; attribute vec3 aC,aK; varying vec4 vC;
-      void main(){ vec3 c=aC; float on=1., ph=aK.y, key=aK.z; vec4 w=modelMatrix*vec4(position,1.); ${rule}
+    vertexShader: `${QUAD} uniform float uTime,uTree,uForest,uBeat,uParty,uPx,uFlash; attribute vec3 aP,aC,aK; varying vec4 vC;
+      void main(){ vec3 c=aC; float on=1., ph=aK.y, key=aK.z; vec4 w=modelMatrix*vec4(aP,1.); ${rule}
         float tw=.78+.22*sin(uTime*(1.5+ph*2.5)+ph*40.);
         vec4 mv=viewMatrix*w; float px=uPx*projectionMatrix[1][1]*aK.x/max(.2,-mv.z);
-        float dim=min(1.,px/3.2); gl_PointSize=clamp(px*(.75+.25*min(on,2.)),3.2,150.);
-        vC=vec4(c, on*tw*dim*dim*exp(-length(mv.xyz)*.006)); gl_Position= on<.01 ? vec4(2.,2.,2.,1.) : projectionMatrix*mv; }`,
-    fragmentShader: `varying vec4 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard;
-        float core=smoothstep(.26,.10,r), h=pow(1.-r,2.6)*${(.62 * halo).toFixed(2)};
+        float dim=min(1.,px/4.4), size=clamp(px*(.75+.25*min(on,2.)),4.4,130.);
+        vC=vec4(c, on*tw*dim*dim*exp(-length(mv.xyz)*.006)); gl_Position= on<.01||mv.z>-.05 ? GONE : spread(projectionMatrix*mv,size); }`,
+    fragmentShader: `varying vec4 vC; varying vec2 vQ; void main(){ float r=length(vQ-.5)*2.; if(r>1.) discard;
+        float core=smoothstep(.34,.06,r), h=pow(1.-r,2.6)*${(.62 * halo).toFixed(2)};
         gl_FragColor=vec4((mix(vC.rgb,vec3(1.,.96,.86),.72)*core*1.3+vC.rgb*h)*vC.a,1.);
         #include <colorspace_fragment>
       }`,
@@ -177,19 +189,19 @@ export function lamps(list, rule, { halo = 1 } = {}) {
 /** Sparks: written once when born, then flown entirely on the GPU. */
 export class Sparks {
   constructor(n = 1800) {
-    this.n = n; this.i = 0; const g = this.g = new THREE.BufferGeometry();
-    this.a = { position: new Float32Array(n * 3), aV: new Float32Array(n * 3), aB: new Float32Array(n * 4).fill(-99), aC: new Float32Array(n * 3) };
-    for (const k in this.a) { const b = new THREE.BufferAttribute(this.a[k], this.a[k].length / n); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); }
-    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
+    this.n = n; this.i = 0;
+    this.a = { aP: new Float32Array(n * 3), aV: new Float32Array(n * 3), aB: new Float32Array(n * 4).fill(-99), aC: new Float32Array(n * 3) };
+    const g = this.g = quads(Object.entries(this.a).map(([k, a]) => [k, a, a.length / n])); for (const k in this.a) g.attributes[k].setUsage(THREE.DynamicDrawUsage);
+    this.points = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float uTime,uPx; attribute vec3 aV,aC; attribute vec4 aB; varying vec4 vC;
-        void main(){ float t=uTime-aB.x, u=t/aB.y; if(u<0.||u>1.){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; vC=vec4(0.); return; }
-          vec3 p=position+aV*(1.-exp(-t*1.6))/1.6+vec3(0.,-aB.w*t*t*.5,0.);
-          p+=.04*sin(t*3.+position.yzx*9.+aV.zxy*5.)*min(t,1.);
+      vertexShader: `${QUAD} uniform float uTime,uPx; attribute vec3 aP,aV,aC; attribute vec4 aB; varying vec4 vC;
+        void main(){ float t=uTime-aB.x, u=t/aB.y; if(u<0.||u>1.){ gl_Position=GONE; vC=vec4(0.); return; }
+          vec3 p=aP+aV*(1.-exp(-t*1.6))/1.6+vec3(0.,-aB.w*t*t*.5,0.);
+          p+=.04*sin(t*3.+aP.yzx*9.+aV.zxy*5.)*min(t,1.);
           vec4 mv=viewMatrix*vec4(p,1.); float px=uPx*projectionMatrix[1][1]*aB.z*(1.-u*.6)/max(.15,-mv.z);
-          float dim=min(1.,px/2.5); gl_PointSize=clamp(px,2.5,110.);
-          vC=vec4(aC,(1.-u)*(1.-u)*dim*(.6+.4*sin(uTime*23.+aB.x*900.+aV.x*70.))); gl_Position=projectionMatrix*mv; }`,
-      fragmentShader: `varying vec4 vC; void main(){ vec2 q=abs(gl_PointCoord-.5)*2.; float r=length(q); if(r>1.) discard;
+          float dim=min(1.,px/2.5); float size=clamp(px,2.5,110.);
+          vC=vec4(aC,(1.-u)*(1.-u)*dim*(.6+.4*sin(uTime*23.+aB.x*900.+aV.x*70.))); gl_Position= mv.z>-.05 ? GONE : spread(projectionMatrix*mv,size); }`,
+      fragmentShader: `varying vec4 vC; varying vec2 vQ; void main(){ vec2 q=abs(vQ-.5)*2.; float r=length(q); if(r>1.) discard;
           float s=pow(1.-r,3.)+smoothstep(.16,.0,min(q.x,q.y))*pow(1.-r,2.)*.7;
           gl_FragColor=vec4((vC.rgb*s+vec3(1.)*pow(max(0.,1.-r*2.2),2.))*vC.a*1.5,1.);
           #include <colorspace_fragment>
@@ -198,7 +210,7 @@ export class Sparks {
   }
   emit(p, v, color, life = 1.5, size = .05, grav = .25) {
     const i = this.i; this.i = (i + 1) % this.n; const a = this.a;
-    a.position.set([p.x, p.y, p.z], i * 3); a.aV.set([v.x, v.y, v.z], i * 3); a.aC.set([color.r, color.g, color.b], i * 3);
+    a.aP.set([p.x, p.y, p.z], i * 3); a.aV.set([v.x, v.y, v.z], i * 3); a.aC.set([color.r, color.g, color.b], i * 3);
     a.aB.set([U.uTime.value, life, size, grav], i * 4); this.dirty = true;
   }
   flush() { if (this.dirty) { for (const k in this.a) this.g.attributes[k].needsUpdate = true; this.dirty = false; } }
