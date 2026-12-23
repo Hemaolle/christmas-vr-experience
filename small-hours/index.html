@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Small Hours</title>
+<meta name="description" content="You are the size of a thumb, standing inside a toymaker's music box. Wind the crank and four tunes open the lid, wake the toys and bring midnight. Then pin a tune of your own on the drum.">
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><meta name="theme-color" content="#0b0a16">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0b0a16;color:#ffeec9;font:17px/1.5 Georgia,"Times New Roman",serif;-webkit-user-select:none;user-select:none}
+#stage canvas{display:block;touch-action:none;outline:0}
+#ui,#hud{position:fixed;inset:0;pointer-events:none;transition:opacity .9s,visibility .9s}
+#ui{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:24px 20px max(28px,env(safe-area-inset-bottom));background:linear-gradient(transparent 30%,rgba(11,10,22,.88))}
+.gone{opacity:0;visibility:hidden}
+h1{font-size:clamp(40px,8vw,68px);line-height:1;font-weight:400;font-style:italic;margin:0 0 12px;text-shadow:0 2px 24px #0b0a16}
+p{margin:0 0 18px;max-width:33em;text-wrap:balance;text-shadow:0 1px 12px #0b0a16}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}#ui .row{opacity:0;pointer-events:none;transition:opacity .8s}.ready #ui:not(.gone) .row{opacity:1;pointer-events:auto}
+button{font:inherit;font-size:18px;min-height:48px;padding:9px 24px;border-radius:99px;border:1px solid #e2b765;background:#e2b765;color:#2a1206;cursor:pointer;touch-action:manipulation;-webkit-touch-callout:none}
+button:hover{background:#f3d08c}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button[hidden]{display:none}
+button.quiet{background:rgba(11,10,22,.62);color:#ffeec9}button.quiet:hover{background:rgba(60,42,30,.8)}
+#load{width:200px;height:3px;border-radius:3px;background:rgba(255,238,201,.2);overflow:hidden;margin-bottom:16px;transition:opacity .6s}#bar{height:100%;background:#e2b765;transform:scaleX(0);transform-origin:left}.ready #load{opacity:0}
+#note{min-height:1.5em;margin:12px 0 0;font-size:15px}
+#hud{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:12px;padding:16px 14px max(20px,env(safe-area-inset-bottom))}
+#hud button{pointer-events:auto}#hud.gone button{pointer-events:none}#hud .row button{font-size:15px;min-height:44px;padding:7px 16px}
+#say{margin:0;text-align:center;padding:4px 16px;border-radius:18px;background:rgba(11,10,22,.72)}#say:empty{visibility:hidden}
+#wind{position:relative;min-width:210px;overflow:hidden;background:rgba(11,10,22,.7);color:#fff3d8}#wind i{position:absolute;inset:0;background:#9a5a1e;transform-origin:left;transform:scaleX(0)}#wind span{position:relative}#wind.low{animation:low 1s infinite alternate}@keyframes low{to{box-shadow:0 0 0 5px rgba(226,183,101,.45)}}
+@media (prefers-reduced-motion:reduce){#wind.low{animation:none;box-shadow:0 0 0 4px rgba(226,183,101,.5)}}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script></head>
+<body><div id="stage"></div>
+<main id="ui"><h1>Small Hours</h1><p>You are the size of a thumb, inside a toymaker’s music box. Wind it up and see who wakes. Turn the sound on.</p>
+<div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div>
+<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Step inside</button></div><p id="note" role="status"></p></main>
+<div id="hud" class="gone"><p id="say" role="status"></p><div class="row"><button id="next" class="quiet">Next tune</button><button id="clear" class="quiet" hidden>Clear the drum</button><button id="share" class="quiet" hidden>Copy link to my tune</button></div><button id="wind"><i></i><span>Hold to wind</span></button></div>
+<script type="module" src="./js/main.js"></script></body></html>
