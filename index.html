@@ -13,12 +13,12 @@ p{margin:0 0 18px;max-width:34em;text-wrap:balance;text-shadow:0 1px 12px #050a1
 button{font:inherit;font-size:19px;min-height:52px;padding:10px 30px;border-radius:99px;border:1px solid #ffd98c;background:#ffd98c;color:#2a1206;cursor:pointer}
 button:hover{background:#ffe6b0}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button.quiet{background:rgba(5,10,28,.55);color:#fff3d6}button[hidden]{display:none}
 #load{width:200px;height:3px;border-radius:3px;background:rgba(255,243,214,.2);overflow:hidden;margin-bottom:16px;transition:opacity .6s}#bar{height:100%;background:#ffd98c;transform:scaleX(0);transform-origin:left}.ready #load{opacity:0}
-#other{pointer-events:auto;color:#ffd98c;padding:10px 14px;font-size:15px;text-underline-offset:3px}.gone #other{pointer-events:none}
+#other{font-size:15px}#other a{display:inline-block;pointer-events:auto;color:#ffd98c;padding:10px 8px;text-underline-offset:3px}.gone #other a{pointer-events:none}
 #note{min-height:1.5em;margin:12px 0 0;font-size:15px}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head>
 <body><div id="stage"></div>
 <main id="ui"><h1>The Star and the Silent Forest</h1><p>Touch the star and follow it into Christmas. Turn the sound on. Three minutes.</p>
 <div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div>
-<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Begin</button></div><p id="note" role="status"></p><a id="other" href="./small-hours/">Another world: Small Hours</a></main>
+<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Begin</button></div><p id="note" role="status"></p><nav id="other">Other worlds: <a href="./small-hours/">Small Hours</a> <a href="./snow-globe/">The Valley in the Glass</a></nav></main>
 <script type="module" src="./js/main.js"></script></body></html>
