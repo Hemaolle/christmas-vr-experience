@@ -12,7 +12,7 @@ export class Sound {
   unlock() {
     if (this.ac) { this.ac.resume().catch(() => {}); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const ac = this.ac = new AC();
     const lim = ac.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = .004; lim.release.value = .35; this.master = ac.createGain(); this.master.gain.value = .95; lim.connect(this.master).connect(ac.destination);
-    this.fx = ac.createGain(); this.fx.connect(lim); this.duck = ac.createGain(); const music = ac.createGain(); music.gain.value = .55; this.duck.connect(music).connect(lim); // the score stays under the machines ac.resume().catch(() => {}); if (this.buf.engine) this.startLoops();
+    this.fx = ac.createGain(); this.fx.connect(lim); this.duck = ac.createGain(); const music = ac.createGain(); music.gain.value = .4; this.duck.connect(music).connect(lim); /* the score stays under the machines */ ac.resume().catch(() => {}); if (this.buf.engine) this.startLoops();
   }
   startLoops() {
     if (this.loops.air || !this.ac) return; const ac = this.ac, t0 = ac.currentTime + .1;
