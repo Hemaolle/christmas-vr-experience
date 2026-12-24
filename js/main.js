@@ -101,13 +101,12 @@ function walk(dx, dz, dt) { // eye is where you really stand, wherever you are i
   if (dx || dz) { const p = unstick(V(eye.x + dx, 0, eye.z + dz)); if (blocked(p) && !blocked(eye)) p.copy(eye); rig.position.x += p.x - eye.x; rig.position.z += p.z - eye.z; }
   rig.position.y += (W.groundY(eye.x + dx, eye.z + dz) - rig.position.y) * Math.min(1, dt * 8);
 }
-// The bells and the star wait around this spot. It stays put while you lean and reach, and glides after you when you leave.
-const spot = { p: V(), yaw: 0, gliding: false, snap: true }, UP = V(0, 1, 0);
-function follow(dt) {
-  const f = V(0, 0, -1).applyQuaternion(headQ), looking = Math.hypot(f.x, f.z) > .35 ? Math.atan2(-f.x, -f.z) : spot.yaw, turn = Math.atan2(Math.sin(looking - spot.yaw), Math.cos(looking - spot.yaw)), away = Math.hypot(eye.x - spot.p.x, eye.z - spot.p.z);
-  if (spot.snap) { spot.p.set(eye.x, 0, eye.z); spot.yaw = looking; spot.snap = spot.gliding = false; return; }
-  if (away > .5 || Math.abs(turn) > 1.2) spot.gliding = true; if (!spot.gliding) return;
-  const k = 1 - Math.exp(-dt * 5); spot.p.x += (eye.x - spot.p.x) * k; spot.p.z += (eye.z - spot.p.z) * k; spot.yaw += turn * k; if (away < .04 && Math.abs(turn) < .06) spot.gliding = false;
+// The bells and the star hang around this spot, where you stood when you came in. They stay there when you walk away.
+const spot = { p: V(), yaw: 0, h: 1.6, snap: true, easing: false }, UP = V(0, 1, 0), apart = () => Math.hypot(eye.x - spot.p.x, eye.z - spot.p.z);
+function place(dt) {
+  if (spot.snap) { const f = V(0, 0, -1).applyQuaternion(headQ); spot.p.set(eye.x, 0, eye.z); if (Math.hypot(f.x, f.z) > .35) spot.yaw = Math.atan2(-f.x, -f.z); spot.h = eye.y; spot.snap = spot.easing = false; return; }
+  const off = eye.y - spot.h; if (apart() > .7) { spot.easing = false; return; } // if you sit down or stand up among them, they settle at your new height
+  if (Math.abs(off) > .3) spot.easing = true; if (Math.abs(off) < .02) spot.easing = false; if (spot.easing) spot.h += off * (1 - Math.exp(-dt * 1.5));
 }
 const around = (out, x, y, z) => out.set(x, y, z).applyAxisAngle(UP, spot.yaw).add(spot.p);
 
@@ -148,7 +147,7 @@ function story(dt) {
   // the star
   const w = wisp.position; let show = 1, sc = 1;
   if (s === 'play') { wispAt(t, w); sc = 1 + 3 * ss(1, 5, t); show = t < M.bridge + .4 ? 1 : 0; }
-  else { restT += dt; home.y = rig.position.y + THREE.MathUtils.clamp(eye.y - rig.position.y - .22, .7, 1.6); const k = s === 'after' ? ss(2, 5, restT) : 1; show = k; around(tmp, home.x, home.y + .03 * Math.sin(U.uTime.value * 1.4), home.z); if (s === 'arming') tmp.copy(from); w.copy(tmp); sc = Math.max(.001, k); }
+  else { restT += dt; home.y = THREE.MathUtils.clamp(spot.h - .22, .7, 1.6); const k = s === 'after' ? ss(2, 5, restT) : 1; show = k; around(tmp, home.x, home.y + .03 * Math.sin(U.uTime.value * 1.4), home.z); if (s === 'arming') tmp.copy(from); w.copy(tmp); sc = Math.max(.001, k); }
   wisp.visible = show > 0; wisp.scale.setScalar(sc * (1 + .06 * Math.sin(U.uTime.value * 3))); wisp.children[0].rotation.y = U.uTime.value * 1.3; U.uWisp.value.copy(w); U.uWispOn.value = show * (s === 'play' ? 2.2 : .55);
   if (show && dt > 0) for (let i = 0; i < (s === 'play' ? 3 : Math.random() < .25 ? 1 : 0); i++) sparks.emit(tmp2.copy(w).add(V().randomDirection().multiplyScalar(.03 * sc)), V().randomDirection().multiplyScalar(.12 * sc), pick(GOLD), 1.6 + Math.random() * 1.6, s === 'play' ? .055 : .012, s === 'play' ? .22 : .08);
   const on = live && !(s === 'play' && t < M.bridge) ? 1 : 0; tree.top.visible = !!on; tree.top.rotation.y = U.uTime.value * .5; tree.glow.material.uniforms.uA.value = on * (.55 + .25 * beat + 1.2 * flash);
@@ -160,8 +159,9 @@ function story(dt) {
   train += dt * (live && t > 8 ? .22 : 0); props.train(train - .6);
   // glass bells
   const want = live && t > 7 ? 1 : 0; orbShow += (want - orbShow) * Math.min(1, dt * 1.6); const mat = new THREE.Matrix4();
-  orbs.m.visible = orbShow > .01; orbs.list.forEach((o, i) => { o.cool -= dt; o.hit *= Math.exp(-dt * 2.6); const vrOn = renderer.xr.isPresenting, far = vrOn ? 1 : 2.6; around(o.p, o.base.x * far, o.base.y, o.base.z * far); o.p.y += eye.y - (vrOn ? 1.55 : 1.62) + .02 * Math.sin(U.uTime.value * .9 + i * 1.7); o.p.x += .012 * Math.sin(U.uTime.value * .6 + i);
-    o.r = vrOn ? .062 : .105; const k = o.r * ss(i * .07, i * .07 + .4, orbShow) * (1 + .22 * o.hit * Math.sin(o.hit * 30)); orbs.m.setMatrixAt(i, mat.makeScale(k, k, k).setPosition(o.p)); orbs.g.array[i] = o.hit * .9 + .05 + .12 * beat; }); orbs.m.instanceMatrix.needsUpdate = orbs.g.needsUpdate = true;
+  orbs.m.visible = orbShow > .01; orbs.list.forEach((o, i) => { o.cool -= dt; o.hit *= Math.exp(-dt * 2.6); const vrOn = renderer.xr.isPresenting, far = vrOn ? 1 : 2.6; around(o.p, o.base.x * far, o.base.y, o.base.z * far); o.p.y += spot.h - (vrOn ? 1.55 : 1.62) + .02 * Math.sin(U.uTime.value * .9 + i * 1.7); o.p.x += .012 * Math.sin(U.uTime.value * .6 + i);
+    o.r = vrOn ? .062 : .105; const k = o.r * ss(i * .07, i * .07 + .4, orbShow) * (1 + .22 * o.hit * Math.sin(o.hit * 30)); orbs.m.setMatrixAt(i, mat.makeScale(k, k, k).setPosition(o.p)); orbs.g.array[i] = o.hit * .9 + .05 + .12 * beat + .4 * ss(1.5, 6, apart()); // brighter from afar, so you can find your way back
+    }); orbs.m.instanceMatrix.needsUpdate = orbs.g.needsUpdate = true;
   // flying sparks
   for (let i = bolts.length - 1; i >= 0; i--) { const b = bolts[i]; b.t += dt; b.v.y -= dt * 1.2; b.p.addScaledVector(b.v, dt); for (let k = 0; k < 2; k++) sparks.emit(b.p, V().randomDirection().multiplyScalar(.15), pick(GOLD), .8, .045, .3);
     if (b.t > b.end || b.p.y < W.groundY(b.p.x, b.p.z) + .1) { crystal(b.p, 2.1, 110, Math.random() < .5 ? ICE : GOLD); music.chime(4 + (Math.random() * 5 | 0), b.p, .9); bolts.splice(i, 1); } }
@@ -213,8 +213,8 @@ function handle(dt) {
   for (const h of hands) { if (!h.on) continue; h.last.copy(h.tip); h.ray.getWorldQuaternion(q); h.dir.set(0, 0, -1).applyQuaternion(q);
     if (h.isHand) { const js = Object.values(h.hand.joints || {}), idx = h.hand.joints?.['index-finger-tip']; h.joints.visible = !!idx?.visible; if (idx?.visible) idx.getWorldPosition(h.tip); js.forEach((j, k) => { if (k < 25) h.joints.setMatrixAt(k, jm.makeScale(1, 1, 1).multiplyScalar(j.jointRadius || .007).setPosition(j.position)); }); h.joints.instanceMatrix.needsUpdate = true; }
     else h.wand.localToWorld(h.tip.set(0, .064, -.19));
-    if ((state === 'wait' || state === 'after') && !spot.gliding && h.tip.distanceTo(wisp.position) < .13) begin();
-    if (orbShow > .6) orbs.list.forEach((o, i) => { const near = h.tip.distanceTo(o.p) < o.r + .035; if (near && !h.inside.has(i) && !spot.gliding) ring(i, h); near ? h.inside.add(i) : h.inside.delete(i); });
+    if ((state === 'wait' || state === 'after') && h.tip.distanceTo(wisp.position) < .13) begin();
+    if (orbShow > .6) orbs.list.forEach((o, i) => { const near = h.tip.distanceTo(o.p) < o.r + .035; if (near && !h.inside.has(i)) ring(i, h); near ? h.inside.add(i) : h.inside.delete(i); });
     const sp = h.tip.distanceTo(h.last) / Math.max(dt, .001); h.trail += dt * (h.down ? 70 : Math.min(26, sp * 16)); while (h.trail > 1) { h.trail--; sparks.emit(tmp.lerpVectors(h.last, h.tip, Math.random()), V().randomDirection().multiplyScalar(.06), h.down ? pick(ICE) : pick(GOLD), 1.1 + Math.random(), .014, .10); } }
 }
 let prev = 0;
@@ -228,7 +228,7 @@ function tick(dt) {
   U.uPx.value = (renderer.xr.isPresenting && cam.cameras?.[0]?.viewport ? cam.cameras[0].viewport.w : renderer.domElement.height) * .5;
   if (state === 'play') { T = scrub ?? music.time; music.follow(T, heardEvent); } else if (state === 'after') T = M.end + 5 + restT;
   beat *= Math.exp(-dt * 5); flash *= Math.exp(-dt * 1.3); U.uBeat.value += (beat - U.uBeat.value) * Math.min(1, dt * 25); U.uFlash.value = flash * .25;
-  if (settle > 0 && !(settle -= 1)) spot.snap = true; follow(dt); tree.arrange(eye); handle(dt); story(dt); sparks.flush(); music.listen(eye, V(0, 0, -1).applyQuaternion(headQ), BU.set(0, 1, 0).applyQuaternion(headQ)); renderer.render(scene, camera);
+  if (settle > 0 && !(settle -= 1)) spot.snap = true; place(dt); tree.arrange(eye); handle(dt); story(dt); sparks.flush(); music.listen(eye, V(0, 0, -1).applyQuaternion(headQ), BU.set(0, 1, 0).applyQuaternion(headQ)); renderer.render(scene, camera);
 }
 function ready() { renderer.compile(scene, camera); check(); }
 // If a headset cannot hold its frame rate, draw less: first the far forest and the snowfall, then, from the next
