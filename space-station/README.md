@@ -1,15 +1,15 @@
 # Bay Nine
 
-You stand on a small open platform on the back of a space station ten kilometres wide. Pull the lever and it takes you down through a shaft into a hangar 720 metres long, where the lights come on row by row. Open the doors, raise two light wands, and a ship 580 metres long comes in over your head at your signal. Cross the wands to stop her, watch the docking arms close, then ride down and walk about underneath.
+You stand on a small open platform on the back of a space station ten kilometres wide. Pull the lever and it takes you down through a shaft into a hangar 720 metres long, where the lights come on row by row. Open the doors, raise two light wands, and a ship 580 metres long answers your signal. The station turns and she does not, so she arrives rolling: a docking ring in the entrance catches her bow, the two come to rest together, and she locks in. Raise the wands again and she slides in over your head. Cross the wands to stop her, watch the docking arms close, then ride down and walk about underneath.
 
-It takes about five minutes. The station, the ship and the music are original.
+It takes five to six minutes. The sky turns outside the entrance, but the hangar around you never moves, and there is no turning sky while you stand outside. The station, the ship and the music are original.
 
 ## Controls
 
 | | Headset | Phone or computer |
 |---|---|---|
 | Pull the lever | Hold the trigger or grip at the lever and pull, or pinch it | Button |
-| Bring the ship in | Raise a wand. She slows when you lower it | Hold the button |
+| Bring the ship in, and draw her in once she is locked | Raise a wand | Button |
 | Stop her | Cross your wands | Button |
 | Get an answer from her | Wave a raised wand | |
 | Walk | Left stick, right stick turns. The platform's side gates open on the floor | WASD, drag to look |
@@ -32,6 +32,6 @@ All shapes and textures are made in code. three.js is shared from `../vendor/`. 
 
 ## Sound
 
-`tools/sounds.py` synthesises every sound and the three layers of the score; `tools/encode.sh` turns them into MP3 files. They need numpy, scipy and ffmpeg.
+`tools/sounds.py` synthesises every sound and the three layers of the score; `tools/encode.sh` turns them into MP3 files. The biggest sounds are too low for a headset's small speakers, so `speak()` adds the overtones that let you hear them anyway. They need numpy, scipy and ffmpeg.
 
     python3 tools/sounds.py /tmp/wav && sh tools/encode.sh /tmp/wav

@@ -25,6 +25,10 @@ def wet(x, amt=.5, tail=4., stereo=False):
     x = np.concatenate([x, np.zeros(int(tail * SR))]); L = fftconvolve(x, HL)[:len(x)]
     if not stereo: return x * (1 - amt * .4) + L * amt * 1.5
     R = fftconvolve(x, HR)[:len(x)]; return np.stack([x * (1 - amt * .4) + L * amt * 1.5, x * (1 - amt * .4) + R * amt * 1.5], 1)
+def speak(x):
+    """Small headset speakers cannot play a 25 Hz thud. Its overtones between 70 and 320 Hz make the ear hear it anyway."""
+    lo = filt(x, 'low', 85, 3); k = np.sqrt(filt(lo ** 2, 'low', 4, 1).clip(1e-9)); q = lo / (k + .04 * k.max()); h = filt(np.tanh(q * 2.2) + .7 * np.abs(q), 'band', [70, 320]) * k; y = filt(x, 'high', 24) * .55 + h * 1.5
+    y = y / np.abs(y).max(); return np.tanh(y * 2.2)
 def save(name, x, peak=.92, fade=.3):
     x = np.asarray(x); n = int(fade * SR)
     if n: w = np.linspace(1, 0, n); x[-n:] = (x[-n:].T * w).T
@@ -53,8 +57,8 @@ def engine(d):
     t = t_(d); ch = []
     for k in (0, 1):
         lfo = 1 + .22 * np.sin(2 * np.pi * .25 * t + k) + .12 * np.sin(2 * np.pi * .6 * t); x = np.zeros(len(t))
-        for f, g in [(27.5, 1.), (41.2, .8), (55.3 + k * .3, .9), (82.6, .55), (110.9, .4), (165.3 + k * .7, .26)]: x += g * np.sin(2 * np.pi * f * t + 1.3 * np.sin(2 * np.pi * f * .5 * t) + k)
-        x = drive(x * .42 * lfo + filt(noise(d), 'low', 130) * 1.5, 2.1); throb = .72 + .28 * np.abs(np.sin(2 * np.pi * 2.5 * t)) ** 3; air = filt(noise(d), 'band', [240, 1100]) * .20 * (.7 + .3 * np.sin(2 * np.pi * .25 * t + 1)); whine = .025 * np.sin(2 * np.pi * 620 * t + 3 * np.sin(2 * np.pi * .5 * t)) + .018 * np.sin(2 * np.pi * 933 * t); ch.append(x * throb + air + whine)
+        for f, g in [(20.625, 1.), (30.9375, .9), (41.25 + k * .25, 1.), (61.875, .75), (82.5, .5), (123.75 + k * .5, .30)]: x += g * np.sin(2 * np.pi * f * t + 1.3 * np.sin(2 * np.pi * f * .5 * t) + k)
+        x = drive(x * .42 * lfo + filt(noise(d), 'low', 95) * 1.9, 2.5); throb = .72 + .28 * np.abs(np.sin(2 * np.pi * .625 * t)) ** 3; air = filt(noise(d), 'band', [130, 620]) * .20 * (.7 + .3 * np.sin(2 * np.pi * .25 * t + 1)); whine = .02 * np.sin(2 * np.pi * 247.5 * t + 3 * np.sin(2 * np.pi * .5 * t)) + .012 * np.sin(2 * np.pi * 371.25 * t); ch.append(x * throb + air + whine)
     return np.stack(ch, 1)
 e = loopify(engine, 16); loop('engine', e.mean(1), .9)
 def air(d):
@@ -68,30 +72,36 @@ def hum(d): t = t_(d); return drive(sum(g * np.sin(2 * np.pi * f * t) for f, g i
 loop('hum', loopify(hum, 6), .7)
 
 # ---- one-offs ----
-x = np.zeros(int(1.6 * SR)); put(x, boom(1.5, 150, 42, 3), 0, .9); put(x, metal(1.4, 190, 30, 12, .35, 5), .004, .8); put(x, filt(noise(.05), 'high', 1500) * env(.05, .001, .012), 0, .3); t = t_(1.5); put(x, drive(sum(np.sin(2 * np.pi * 100 * k * t) / k for k in (1, 2, 3, 5)), 2) * env(1.5, .03, .5) * .10, .05); save('bank', wet(x, .75, 3.6))
+x = np.zeros(int(1.6 * SR)); put(x, boom(1.5, 110, 30, 3.4), 0, 1.1); put(x, metal(1.4, 120, 30, 12, .35, 5), .004, .8); put(x, filt(noise(.05), 'high', 1500) * env(.05, .001, .012), 0, .3); t = t_(1.5); put(x, drive(sum(np.sin(2 * np.pi * 100 * k * t) / k for k in (1, 2, 3, 5)), 2) * env(1.5, .03, .5) * .10, .05); save('bank', wet(x, .75, 3.6))
 x = np.zeros(int(.6 * SR)); put(x, metal(.5, 420, 16, 8, .10, 6), 0, .7); put(x, metal(.5, 240, 16, 8, .12, 7), .11, 1.); put(x, boom(.5, 190, 60, 2), .11, .8); save('lever', x)
 D = 6.2; t = t_(D); x = np.zeros(len(t))
-for k in range(3): n = 1.25; q = np.zeros(int(n * SR)); f = np.r_[np.full(int(.62 * SR), 233.), np.full(len(q) - int(.62 * SR), 174.6)]; p = np.cumsum(f) / SR; q = drive((2 * (p % 1) - 1) + .7 * (2 * ((p * .5) % 1) - 1) + .5 * np.sin(2 * np.pi * p * 2), 2.5) * np.clip(t_(n) / .02, 0, 1) * np.clip((n - t_(n)) / .06, 0, 1); put(x, filt(q, 'low', 1500), k * 1.95, .9)
+for k in range(3): n = 1.25; q = np.zeros(int(n * SR)); f = np.r_[np.full(int(.62 * SR), 155.6), np.full(len(q) - int(.62 * SR), 116.5)]; p = np.cumsum(f) / SR; q = drive((2 * (p % 1) - 1) + .7 * (2 * ((p * .5) % 1) - 1) + .5 * np.sin(2 * np.pi * p * 2), 2.5) * np.clip(t_(n) / .02, 0, 1) * np.clip((n - t_(n)) / .06, 0, 1); put(x, filt(q, 'low', 1000), k * 1.95, .9)
 save('siren', wet(x, .8, 3.2))
-D = 15.5; t = t_(D); x = np.zeros(int((D + .5) * SR)); put(x, boom(4, 120, 25, 3.2), .05, 1.1); put(x, metal(4, 74, 40, 14, 1.8, 8), .05, .8); put(x, metal(3, 96, 34, 14, 1.2, 9), .75, .8); put(x, boom(3, 100, 28, 3), .75, .9)
-g = np.clip((t - 1.2) / 1.2, 0, 1) * np.clip((14.2 - t) / .4, 0, 1); grind = drive(brown(D) * 2.2 + filt(noise(D), 'band', [70, 260]) * .9, 2) * (.7 + .3 * np.sign(np.sin(2 * np.pi * 5.5 * t)) * np.exp(-((t * 5.5) % 1) * 4)); put(x, grind * g, 0, .62); put(x, drive(sum(np.sin(2 * np.pi * f * t) for f in (36.7, 55, 73.6, 110.4)), 1.6) * g, 0, .30)
-for a, d, f, s in [(1.6, 3.6, 47, 11), (4.6, 3.2, 39, 12), (7.6, 4., 52, 13), (10.9, 3., 43, 14)]: put(x, groan(d, f, s), a, .62)
-put(x, boom(1.3, 130, 24, 3.4), 14.2, 1.3); put(x, metal(1.3, 62, 40, 16, 1.8, 15), 14.2, 1.); save('doors', wet(x, .62, 5.), .95)
-D = 7.; t = t_(D); x = np.zeros(len(t))
-for f, g in [(43.65, 1), (65.4, .9), (87.3, .9), (130.8, .7), (174.6, .5), (207.6, .22), (261.6, .22)]:
+D = 15.5; t = t_(D); x = np.zeros(int((D + .5) * SR)); put(x, boom(4, 90, 19, 3.8), .05, 1.3); put(x, metal(4, 48, 40, 14, 1.8, 8), .05, .8); put(x, metal(3, 62, 34, 14, 1.2, 9), .75, .8); put(x, boom(3, 80, 21, 3.4), .75, 1.)
+g = np.clip((t - 1.2) / 1.2, 0, 1) * np.clip((14.2 - t) / .4, 0, 1); grind = drive(brown(D) * 2.2 + filt(noise(D), 'band', [45, 170]) * 1.1, 2) * (.7 + .3 * np.sign(np.sin(2 * np.pi * 5.5 * t)) * np.exp(-((t * 5.5) % 1) * 4)); put(x, grind * g, 0, .62); put(x, drive(sum(np.sin(2 * np.pi * f * t) for f in (24.5, 36.7, 49, 73.6)), 1.6) * g, 0, .30)
+for a, d, f, s in [(1.6, 3.6, 31, 11), (4.6, 3.2, 26, 12), (7.6, 4., 35, 13), (10.9, 3., 28, 14)]: put(x, groan(d, f, s), a, .62)
+put(x, boom(1.3, 95, 18, 4), 14.2, 1.5); put(x, metal(1.3, 42, 40, 16, 1.8, 15), 14.2, 1.); save('doors', speak(wet(x, .62, 5.)), .95)
+D = 9.; t = t_(D); x = np.zeros(len(t))
+for f, g in [(29.14, 1), (43.65, .9), (58.27, 1.), (87.3, .8), (116.5, .55), (138.6, .22), (174.6, .2)]:
     for c in (-.35, .2, .5): p = np.cumsum(f * 2 ** ((c * .12 + .25 * (np.exp(-t * 5) * -1)) / 12) * np.ones(len(t))) / SR; x += g * (2 * ((p + rng.random()) % 1) - 1)
-a = np.clip(t / .22, 0, 1) ** 1.5 * np.clip((5.6 - t) / .8, 0, 1); x = filt(x, 'low', 340) * .9 + filt(x, 'band', [340, 1500]) * .30; x = drive(x / np.abs(x).max() * 2.4 * (1 + .1 * filt(noise(D), 'low', 30) * 4), 1.8) * a; save('horn', wet(x, .75, 5.), .97)
+a = np.clip(t / .5, 0, 1) ** 1.5 * np.clip((7.4 - t) / 1.2, 0, 1); x = filt(x, 'low', 250) * 1. + filt(x, 'band', [250, 1000]) * .28; x = drive(x / np.abs(x).max() * 2.4 * (1 + .1 * filt(noise(D), 'low', 30) * 4), 1.8) * a; save('horn', speak(wet(x, .75, 5.)), .97)
 def blip(f, d): t = t_(d); p = sum(g * (2 * ((np.cumsum(np.full(len(t), f * m)) / SR) % 1) - 1) for m, g in [(1, 1), (1.5, .7), (2, .6), (3, .3)]); return drive(filt(p, 'low', 900), 2) * np.clip(t / .04, 0, 1) * np.clip((d - t) / .1, 0, 1)
-x = np.zeros(int(1.4 * SR)); put(x, blip(87.3, .42), 0); put(x, blip(87.3, .75), .55); save('reply', wet(x, .75, 3.6), .9)
-D = 5.; t = t_(D); x = drive(sweep(30, 74, D, .5) * 1.4 + .8 * sweep(60, 150, D, .5) + .4 * sweep(121, 303, D, .5), 2.4) * env(D, 1.1, 1.3); cr = np.zeros(len(t)); 
+x = np.zeros(int(1.4 * SR)); put(x, blip(58.27, .5), 0); put(x, blip(58.27, .85), .62); save('reply', wet(x, .75, 3.6), .9)
+D = 5.; t = t_(D); x = drive(sweep(22, 50, D, .5) * 1.4 + .9 * sweep(44, 100, D, .5) + .5 * sweep(88, 200, D, .5), 2.4) * env(D, 1.1, 1.3); cr = np.zeros(len(t)); 
 for a in np.sort(rng.random(170) ** .7 * 3.8): put(cr, filt(noise(.02), 'high', 1800) * env(.02, .0008, .004), a, rng.random())
 x += cr * .5 + filt(noise(D), 'band', [500, 2600]) * env(D, 1.1, .9) * .13; save('veil', wet(x, .6, 3.))
-D = 8.; t = t_(D); f = np.exp(-t * .33); x = drive(sum(g * np.sin(2 * np.pi * np.cumsum(b * (.22 + .78 * f)) / SR) for b, g in [(70, 1), (105, .8), (141, .6), (283, .35), (569, .16), (1141, .06)]), 1.8) * np.clip(t / .3, 0, 1) * np.exp(-t * .22); x += filt(noise(D), 'low', 420) * np.exp(-((t - 1.8) / 1.4) ** 2) * 1.1 + filt(noise(D), 'band', [600, 2800]) * np.exp(-((t - 1.8) / 1.1) ** 2) * .3; save('brake', wet(x, .55, 3.5))
-for k, (b, s) in enumerate([(57, 21), (66, 22)]):
-    x = np.zeros(int(4.5 * SR)); put(x, boom(4.4, 170, 26, 3.6), 0, 1.4); put(x, metal(4.4, b, 46, 18, 2.4, s), .005, 1.1); put(x, metal(3, b * 3.1, 24, 8, .7, s + 5), .01, .5); put(x, filt(noise(.3), 'band', [300, 5000]) * env(.3, .001, .04), 0, 1.); put(x, boom(2.5, 110, 34, 3), .34, .7); put(x, metal(2.5, b * 1.6, 30, 12, .9, s + 9), .34, .6); save(f'clamp{k + 1}', wet(drive(x, 1.3), .6, 4.5), .98)
+D = 8.; t = t_(D); f = np.exp(-t * .33); x = drive(sum(g * np.sin(2 * np.pi * np.cumsum(b * (.22 + .78 * f)) / SR) for b, g in [(48, 1), (72, .9), (97, .7), (195, .4), (390, .16), (780, .05)]), 1.8) * np.clip(t / .3, 0, 1) * np.exp(-t * .22); x += filt(noise(D), 'low', 420) * np.exp(-((t - 1.8) / 1.4) ** 2) * 1.1 + filt(noise(D), 'band', [600, 2800]) * np.exp(-((t - 1.8) / 1.1) ** 2) * .3; save('brake', speak(wet(x, .55, 3.5)))
+for k, (b, s) in enumerate([(37, 21), (43, 22)]):
+    x = np.zeros(int(4.5 * SR)); put(x, boom(4.4, 120, 19, 4.4), 0, 1.6); put(x, metal(4.4, b, 46, 18, 2.4, s), .005, 1.1); put(x, metal(3, b * 3.1, 24, 8, .7, s + 5), .01, .5); put(x, filt(noise(.3), 'band', [300, 5000]) * env(.3, .001, .04), 0, 1.); put(x, boom(2.5, 80, 24, 3.6), .42, .9); put(x, metal(2.5, b * 1.6, 30, 12, .9, s + 9), .34, .6); save(f'clamp{k + 1}', speak(wet(drive(x, 1.3), .6, 4.5)), .98)
 D = 4.; x = (filt(noise(D), 'high', 1500) * .7 + filt(noise(D), 'band', [250, 900]) * .5) * env(D, .03, .8, .5); save('steam', wet(x, .45, 2.))
-for k, (d, f, s) in enumerate([(4.6, 44, 31), (5.4, 36, 32), (3.8, 58, 33)]): save(f'groan{k + 1}', wet(groan(d, f, s, .09) + filt(groan(d, f * .5, s + 4), 'low', 120) * .8, .85, 4.), .9)
-D = 7.; t = t_(D); x = np.zeros(len(t)); put(x, boom(3, 120, 30, 3), 0, 1.); put(x, metal(3, 88, 30, 12, 1.2, 41), 0, .7); g = np.clip((t - .5) / .5, 0, 1) * np.clip((5.6 - t) / .5, 0, 1); put(x, drive(brown(D) * 2 + filt(noise(D), 'band', [90, 420]) * .5, 2) * g, 0, .5); put(x, drive(sweep(48, 96, D) + .6 * sweep(96, 193, D), 1.6) * g, 0, .3); put(x, boom(1.4, 140, 30, 3), 5.6, 1.1); put(x, metal(1.4, 70, 30, 14, 1.2, 42), 5.6, .8); save('bay', wet(x, .6, 3.6))
+for k, (d, f, s) in enumerate([(5.6, 29, 31), (6.4, 23, 32), (4.8, 37, 33)]): save(f'groan{k + 1}', speak(wet(groan(d, f, s, .09) + filt(groan(d, f * .5, s + 4), 'low', 120) * .8, .85, 4.)), .9)
+D = 7.; t = t_(D); x = np.zeros(len(t)); put(x, boom(3, 90, 21, 3.6), 0, 1.2); put(x, metal(3, 56, 30, 12, 1.2, 41), 0, .7); g = np.clip((t - .5) / .5, 0, 1) * np.clip((5.6 - t) / .5, 0, 1); put(x, drive(brown(D) * 2 + filt(noise(D), 'band', [90, 420]) * .5, 2) * g, 0, .5); put(x, drive(sweep(32, 64, D) + .7 * sweep(64, 128, D), 1.6) * g, 0, .3); put(x, boom(1.4, 95, 21, 3.6), 5.6, 1.3); put(x, metal(1.4, 70, 30, 14, 1.2, 42), 5.6, .8); save('bay', speak(wet(x, .6, 3.6)))
+# the docking ring: jaws closing, the long turn, and the lock, which is the biggest sound of all
+D = 5.; t = t_(D); x = np.zeros(int((D + .3) * SR)); g = np.clip(t / .5, 0, 1) * np.clip((4.3 - t) / .25, 0, 1); put(x, drive(sweep(26, 40, D) + .8 * sweep(52, 80, D) + .4 * sweep(104, 160, D), 2.4) * g, 0, .5); put(x, filt(brown(D) * 3 + noise(D) * .1, 'band', [40, 260]) * g, 0, .6); put(x, groan(3.6, 33, 51, .08), .5, .4); put(x, metal(1., 52, 30, 14, 1., 52), 4.3, .7); put(x, boom(1., 90, 24, 3.6), 4.3, 1.); save('jaws', speak(wet(x, .6, 4.)))
+D = 19.; t = t_(D); a = np.clip(t / 2.5, 0, 1) * np.clip((D - t) / 6, 0, 1); f = .55 + .45 * np.clip((D - t) / 14, 0, 1); ph = np.cumsum(f) / SR; x = drive(sum(g * np.sin(2 * np.pi * b * ph) for b, g in [(27.5, 1), (41.2, .8), (55, .8), (82.4, .5), (110, .3)]) * (.8 + .2 * np.sin(2 * np.pi * 1.5 * ph)), 2.2) * a * .6 + filt(noise(D), 'low', 110) * a * .9; x = np.r_[x, np.zeros(SR)]
+for at, d, q, s in [(1.5, 5.5, 27, 61), (6.5, 6., 22, 62), (12., 6., 25, 63)]: put(x, groan(d, q, s, .07), at, .75)
+save('turn', speak(wet(x, .75, 5.)))
+x = np.zeros(int(8. * SR)); put(x, metal(.6, 90, 26, 10, .35, 71), 0, .55); put(x, boom(.6, 110, 34, 3), 0, .5); put(x, boom(7.4, 105, 16.5, 5.5), .5, 2.); put(x, boom(6., 62, 23, 4.5), .54, 1.2); put(x, metal(7., 29, 60, 22, 3.4, 72), .5, 1.3); put(x, metal(5., 71, 40, 12, 1.5, 73), .51, .7); put(x, filt(noise(.5), 'band', [120, 3200]) * env(.5, .001, .07), .5, 1.2); put(x, boom(4., 75, 21, 4), 1.15, 1.); put(x, metal(4., 47, 36, 14, 1.6, 74), 1.15, .7); put(x, groan(4.6, 24, 75, .05), 2.2, .35); save('lock', speak(wet(drive(x, 1.6), .7, 6.)), .98)
 D = 1.8; t = t_(D); f = 1 - .38 / (1 + np.exp(-(t - .8) * 9)); x = drive(sum(g * np.sin(2 * np.pi * np.cumsum(b * f) / SR) for b, g in [(196, 1), (294.5, .7), (393, .5), (787, .2)]), 1.6) * .6 + filt(noise(D), 'band', [400, 2600]) * .5; x *= np.exp(-((t - .8) / .34) ** 2); save('flyby', x, .85, .1)
 
 # ---- the score: 24 bars of slow four in D minor, 60 to the minute, in three layers of equal length ----

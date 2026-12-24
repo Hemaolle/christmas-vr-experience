@@ -1,7 +1,7 @@
 // The Long Winter: a hauler 580 metres long. The nose is at z = 0 and the hull runs back along -z.
 import * as THREE from 'three';
 import { rand } from '../../js/kit.js';
-import { U, S, Shape, solid, lamps, lettering, beam, cone } from './light.js';
+import { U, H, S, Shape, solid, lamps, lettering, beam, cone } from './light.js';
 
 const HULL = '#c9c0ae', DARK = '#6d6a66', RED = '#8c2a1e', DEEP = '#3b3c40';
 // half width, half belly, belly height, lower shoulder, upper shoulder, half roof, roof height
@@ -51,8 +51,8 @@ export function buildShip() {
   const jets = new Shape(), glow = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const x = s * 26, z = -90 - i * 190; jets.tube(x, 90.6, z, 5.4, 4.4, 3.6, 1, '#6d6a66', { cap: false }, 14).tube(x, 91.2, z, 4, 4, .5, 1, '#8fdcff', { glow: .35 }, 14); const j = beam(cone(3.8, 7.5, 46, 14), '#4fb4ff', 'k=uJet*2.4*pow(1.-vT,2.2)*(.85+.15*sin(uTime*41.+vP.x+vP.z));'); j.position.set(x, 91, z); g.add(j); glow.push({ p: [x, 89, z], c: '#7fd0ff', s: 9 }); } g.add(jets.mesh(solid()), lamps(glow, 'on=uJet;'));
   for (const s of [-1, 1]) { const m = beam(cone(3, 34, 330, 20), '#ffe6bd', 'k=uBeam*.30*pow(1.-vT,1.6)*(1.+uHail)*smoothstep(MOUTH-30.,MOUTH+40.,vP.z);'); m.position.set(s * 31, 121, 2); m.rotation.set(-Math.PI / 2 + .15, 0, 0); g.add(m); }
   { const c = cone(17, 40, 92, 4), m = beam(c.rotateY(Math.PI / 4), '#ffb868', 'k=uBay*.34*pow(1.-vT,1.1);'); m.scale.set(1.2, 1, 2.6); m.position.set(0, 94, S.bay); g.add(m); }
-  /** Moves the bow to a place and tells the light where it is. */
-  g.place = (x, yy, z) => { g.position.set(x, yy, z); U.uShip.value.set(x, 0, z); }; g.open = k => { g.doors.forEach((m, i) => { m.position.x = (i ? 1 : -1) * 17.5 * k; m.position.y = -1.4 * Math.min(1, k * 6); }); };
+  /** Moves the bow to a place, rolled about her long axis, and tells the light where it is. */
+  g.place = (x, yy, z, roll = 0) => { g.position.set(x + H.axis * Math.sin(roll), yy + H.axis * (1 - Math.cos(roll)), z); g.rotation.z = roll; U.uShip.value.set(x, 0, z); }; g.open = k => { g.doors.forEach((m, i) => { m.position.x = (i ? 1 : -1) * 17.5 * k; m.position.y = -1.4 * Math.min(1, k * 6); }); };
   g.tris = b.i.length / 3; return g;
 }
 /** A plain outline of the ship for the console's model: only the big shapes. */
