@@ -41,7 +41,8 @@ function reset() {
 }
 function begin() { if (started) return; started = true; t0 = time; $('#ui').classList.add('gone'); intro(); }
 function intro() {
-  sound.score(.25, .95, 0, 4); later(1.5, () => see(2.7, .16)); later(2, () => hint.say(inXR() ? 'Look behind you. The station is ten kilometres wide' : 'The station is ten kilometres wide')); later(10, () => { hint.say('Your ship is on its way in'); see(-.15, .02); }); later(17, () => { line('Pull the orange lever to go down into the station', 'Go down into the station'); arm('Pull the lever'); see(-.1, -.42); });
+  const say = (s, fn) => later(s, () => { if (state === 'top') fn(); }); sound.score(.25, .95, 0, 4); later(1.5, () => see(2.7, .16)); later(2, () => arm('Pull the lever'));
+  say(2, () => hint.say(inXR() ? 'Look behind you. The station is ten kilometres wide' : 'The station is ten kilometres wide')); say(10, () => { hint.say('Your ship is on its way in'); see(-.15, .02); }); say(17, () => { line('Pull the orange lever to go down into the station', 'Go down into the station'); see(-.1, -.42); });
 }
 function useLever() {
   if (!armed) return; armed = false; $('#act').classList.add('gone'); hint.say(''); sound.play('lever', { gain: 1 }); buzz(null, .8, 90);
@@ -137,7 +138,7 @@ function frame(dt) {
   if (sound.ac) { const near = clamp(head.z, z - S.len, Math.min(z, S.dock)), d = Math.hypot(110 - head.y, near - head.z), inn = passed ? clamp((z - H.mouth) / 70, .25, 1) : 0, off = state === 'clamp' || state === 'free' ? .20 : state === 'settle' ? .55 : 1, g = inn * off * (.12 + .55 * Math.exp(-d / 150)); sound.set('engine', g, .5, 300 + 5200 * Math.exp(-d / 110)); const e = sound.loops.engine; if (e) sound.place(e.pan, tmp.set(0, 112, Math.max(near, H.mouth))); sound.set('air', padY > 256 ? .22 : .85, 1, padY > 256 ? 240 : 9000); rumble -= dt; if (g > .3 && rumble < 0 && state === 'guide') { rumble = .12; buzz(null, .12 + .15 * Math.random(), 90); } }
   // the hangar and the outside are never drawn together, except in the shaft
   world.top.visible = padY > H.y - 6; world.hangar.visible = flock.visible = steam.mesh.visible = padY < H.roof + 8; world.shaft.up.visible = padY > H.y; world.shaft.visible = padY > 80; world.piers.visible = world.top.visible || U.uDoor.value > 0; ship.visible = state !== 'deck'; if (flock.visible) fly();
-  if (!hands.some(h => h.hold) && !tweens.some(w => w.pulling)) pull = armed || pull < .02 ? Math.max(0, pull - dt * 3) : Math.max(0, pull - dt * .9); pad.pull(pull); ring.visible = armed; if (armed) { pad.knob(pull, ring.position); const k = 1 + .16 * Math.sin(time * 5); ring.scale.setScalar(k); ring.material.opacity = .55 + .3 * Math.sin(time * 5); }
+  if (!hands.some(h => h.hold) && !tweens.some(w => w.pulling)) pull = armed || pull < .02 ? Math.max(0, pull - dt * 3) : Math.max(0, pull - dt * .9); pad.pull(pull); ring.visible = armed && state !== 'guide'; if (armed) { pad.knob(pull, ring.position); const k = 1 + .16 * Math.sin(time * 5); ring.scale.setScalar(k); ring.material.opacity = .55 + .3 * Math.sin(time * 5); }
   const hp = ship.position; pad.ship.visible = hp.z > -1500 && hp.z - S.len > -1900; pad.ship.position.copy(hp); pad.holo.visible = padY < 240; pad.you.position.set(0, padY, 0);
   hint.update(dt); steam.flush();
   if (xr) { const c = renderer.xr.getCamera().cameras[0]; if (c?.viewport) { U.uPx.value = c.viewport.w / 2; U.uVp.value.set(c.viewport.z, c.viewport.w); } } else { renderer.getDrawingBufferSize(U.uVp.value); U.uPx.value = U.uVp.value.y / 2; }
