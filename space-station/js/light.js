@@ -12,16 +12,16 @@ export const U = {
   uLit: { value: 0 },      // how far the ceiling lights have come on, in rows
   uDoor: { value: 0 },     // 0 closed, 1 open
   uShip: { value: new THREE.Vector3(0, 0, -4000) }, uBeam: { value: 0 }, uBay: { value: 0 }, uAlarm: { value: 0 }, uIn: { value: 0 }, uPad: { value: new THREE.Vector3(0, 340, 0) }, uHail: { value: 0 },
-  uPan: { value: null }, uWin: { value: null },
+  uJet: { value: 0 }, uFine: { value: 1 }, uPan: { value: null }, uWin: { value: null },
 };
 const f = n => n.toFixed(1);
 const COMMON = /* glsl */`
-uniform float uTime,uLit,uDoor,uBeam,uBay,uAlarm,uIn,uHail; uniform vec3 uShip,uPad;
+uniform float uTime,uLit,uDoor,uBeam,uBay,uAlarm,uIn,uHail,uJet,uFine; uniform vec3 uShip,uPad;
 const float MOUTH=${f(H.mouth)}, TOP=${f(H.y)}, ROW=${f(H.row)}, BELLY=${f(S.belly)};
 float rowOn(float z){ return smoothstep(-.6,.6,uLit-abs(z)/ROW); }
 /** 1 where the ship is overhead. */
 float under(vec2 p, float soft){ float z=p.y-uShip.z; return smoothstep(${f(S.half)}+soft,${f(S.half)}-soft,abs(p.x-uShip.x))*smoothstep(soft,-soft-30.,z)*smoothstep(${f(-S.len)}-soft,${f(-S.len)}+soft,z); }
-vec3 film(vec3 c){ c*=1.25; return 1.-exp(-c*1.3); }
+vec3 film(vec3 c){ c*=.95; c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14); return clamp(mix(vec3(dot(c,vec3(.3,.6,.1))),c,1.14),0.,1.); }
 const vec3 SUN=vec3(-.52,.44,.73);
 `;
 const LIGHT = /* glsl */`
@@ -31,8 +31,10 @@ vec3 inside(vec3 p, vec3 n){
   vec3 c=vec3(.010,.014,.022);
   c+=on*mix(vec3(.030,.042,.060),vec3(.66,.72,.78),smoothstep(-.25,1.,n.y))*(1.-.85*sh)*(.45+.55*smoothstep(0.,210.,p.y)); c+=on*vec3(.16,.19,.22)*max(0.,-n.x*sign(p.x))*(.25+.75*smoothstep(20.,215.,p.y))*(1.-.6*sh);
   c+=on*vec3(.060,.072,.088)*max(0.,-n.y);                                            // light thrown back up by the floor
-  float a=exp(-(p.z-MOUTH)*.0065)*uDoor; c+=vec3(.22,.44,.80)*a*(.22+.78*max(0.,-n.z));
+  float a=exp(-(p.z-MOUTH)*.0065)*uDoor; c+=vec3(.17,.31,.52)*a*(.18+.78*max(0.,-n.z));
   c+=vec3(1.2,.30,.05)*uAlarm*(.5+.5*sin(uTime*3.6+p.x*.02))*exp(-abs(p.z-MOUTH)*.012);
+  c+=on*vec3(.30,.135,.045)*exp(-p.y*.030)*smoothstep(110.,178.,abs(p.x))*(.35+.65*max(0.,-n.x*sign(p.x)))*(.6+.4*cos((p.z+10.)*.0785));   // warm light at the foot of the walls
+  if(uJet>.001){ float zz=p.z-uShip.z; for(int i=0;i<3;i++) c+=spot(p,n,vec3(uShip.x,BELLY-8.,uShip.z-90.-float(i)*190.),vec3(.35,.85,1.9)*uJet,.0007); }
   c+=spot(p,n,vec3(uShip.x,BELLY-14.,uShip.z+26.),vec3(1.5,1.35,1.05)*uBeam*(1.+uHail),.00055);
   c+=spot(p,n,vec3(uShip.x,BELLY-16.,uShip.z${f(S.bay)}),vec3(2.4,1.35,.55)*uBay,.00045);
   return c;
@@ -57,16 +59,19 @@ vec4 haze(vec3 w, vec3 cam){
   #endif
 }`;
 
-/** A tiling plate texture. Red and green are two weights of plating, blue is grime, alpha is unused. */
+/** A tiling plate texture. Drawn in greys, then packed with its own slopes. */
 function plates() {
-  const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); let s = 7; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); let s = 7; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   g.fillStyle = 'rgb(150,150,150)'; g.fillRect(0, 0, N, N);
   const split = (x, y, w, h, d) => { if (d > 0 && (w > 64 || h > 64) && r() < .93) { const v = w === h ? r() < .5 : w > h, k = [.25, .5, .5, .75][r() * 4 | 0]; if (v) { const a = Math.round(w * k / 16) * 16; split(x, y, a, h, d - 1); split(x + a, y, w - a, h, d - 1); } else { const a = Math.round(h * k / 16) * 16; split(x, y, w, a, d - 1); split(x, y + a, w, h - a, d - 1); } return; }
     const t = 132 + r() * 52 | 0; g.fillStyle = `rgb(${t},${t},${t})`; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x, y, w, 2); g.fillRect(x, y, 2, h); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x, y + h - 3, w, 3); g.fillRect(x + w - 3, y, 3, h);
     if (w > 50 && h > 50) { g.fillStyle = 'rgba(0,0,0,.34)'; for (const [a, b] of [[8, 8], [w - 12, 8], [8, h - 12], [w - 12, h - 12]]) g.fillRect(x + a, y + b, 4, 4); const q = r(); if (q < .2) { g.fillStyle = 'rgba(0,0,0,.3)'; for (let i = 14; i < h - 14; i += 9) g.fillRect(x + 14, y + i, w - 28, 4); } else if (q < .34) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + w * .3, y + h * .3, w * .4, h * .4); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + w * .3, y + h * .3 + h * .4 - 3, w * .4, 3); } else if (q < .4) { g.fillStyle = 'rgba(210,150,60,.5)'; g.fillRect(x + 16, y + h - 26, 30, 8); } } };
   split(0, 0, N, N, 8);
   for (let i = 0; i < 90; i++) { const x = r() * N, y = r() * N, l = 40 + r() * 190, q = g.createLinearGradient(0, y, 0, y + l); q.addColorStop(0, `rgba(20,14,8,${.05 + r() * .12})`); q.addColorStop(1, 'rgba(20,14,8,0)'); g.fillStyle = q; g.fillRect(x, y, 3 + r() * 16, l); }
-  return tex(c);
+  // red stays the paint; green and blue become the slope of the surface, so that light can catch the edges
+  const im = g.getImageData(0, 0, N, N), d = im.data, L = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) L[i] = d[i * 4];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, k = i * 4; d[k + 1] = Math.max(0, Math.min(255, 128 + (L[y * N + (x + 1) % N] - L[y * N + (x + N - 1) % N]) * .8)); d[k + 2] = Math.max(0, Math.min(255, 128 + (L[((y + N - 1) % N) * N + x] - L[((y + 1) % N) * N + x]) * .8)); d[k + 3] = 255; }
+  g.putImageData(im, 0, 0); return tex(c);
 }
 /** Rows of small windows, some lit and some dark. 32 by 16 of them to a tile. */
 function windows() {
@@ -77,6 +82,13 @@ function windows() {
 function tex(c) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
 export function makeTextures() { U.uPan.value = plates(); U.uWin.value = windows(); }
 
+/** What polished plating mirrors: the ceiling lights above, the lit floor and the open mouth below. */
+const SHINE = /* glsl */`vec3 shine(vec3 p, vec3 n, vec2 sl, float paint, vec3 tint){
+  if(uFine<.5||p.y>262.||p.z<MOUTH) return vec3(0.); vec3 V=normalize(p-cameraPosition), R=reflect(V,n); R+=vec3(sl.x,sl.y,sl.x)*.22; float fr=.10+.90*pow(1.-abs(dot(V,n)),3.); vec3 r=vec3(0.);
+  if(R.y>.03){ float t=(TOP-17.-p.y)/R.y; vec3 h=p+R*t; float w=1.7+t*.016, a=abs(fract(h.z/ROW+.5)-.5)*ROW; r+=vec3(1.,1.1,1.2)*smoothstep(w+3.,w*.2,a)*smoothstep(172.,150.,abs(h.x))*rowOn(h.z)*step(MOUTH,h.z)*step(h.z,300.)*min(1.,4./w)*2.6*step(0.,t); }
+  else if(R.y<-.03){ float t=-p.y/R.y; vec3 h=p+R*t; float on=rowOn(h.z); r+=vec3(.05,.06,.075)*on+vec3(1.3,.72,.2)*exp(-abs(abs(h.x)-81.)*.35)*on*.8*step(MOUTH,h.z); r+=vec3(.12,.24,.42)*uDoor*exp(-max(0.,h.z-MOUTH)*.010); }
+  if(R.z<-.05){ float t=(MOUTH-p.z)/R.z; vec2 h=p.xy+R.xy*t; float q=8.+t*.08; r+=vec3(.20,.46,.85)*uDoor*smoothstep(160.+q,160.-q,abs(h.x))*smoothstep(214.+q,214.-q,h.y)*smoothstep(0.,30.,h.y)*.8; }
+  return r*fr*mix(vec3(1.),tint*1.6,.35)*(.25+paint)/(1.+length(p-cameraPosition)*.0045); }`;
 const DITHER = `float dith(){ return (fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/200.; }`;
 /**
  * Everything solid. aCol.a is the kind of glow: 0 none, up to 1 a lamp. aUv is in metres; aWin is how strongly windows show.
@@ -85,7 +97,7 @@ const DITHER = `float dith(){ return (fract(52.9829189*fract(dot(gl_FragCoord.xy
 export function solid({ out = false, holo = false, decal = null, extra = {}, move = '', head = '' } = {}) {
   return new THREE.ShaderMaterial({
     uniforms: { ...U, ...extra, ...(decal ? { uDecal: { value: decal } } : {}) }, defines: { ...(out ? { OUT: 1 } : {}), ...(decal ? { DECAL: 1 } : {}) }, transparent: !!decal, depthWrite: !decal, polygonOffset: !!decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
-    vertexShader: `${COMMON}${HASH}${LIGHT} attribute vec4 aCol; attribute vec3 aUv; varying vec3 vL,vG; varying vec4 vF; varying vec3 vA; varying vec3 vUv; varying float vM; ${head}
+    vertexShader: `${COMMON}${HASH}${LIGHT} attribute vec4 aCol; attribute vec3 aUv; varying vec3 vL,vG; varying vec4 vF; varying vec3 vA; varying vec3 vUv; varying vec3 vM,vN; ${head}
       void main(){ vec3 pos=position,nor=normal; mat4 M=modelMatrix; vec4 col=aCol;
         #ifdef USE_INSTANCING
           M=modelMatrix*instanceMatrix;
@@ -97,16 +109,18 @@ export function solid({ out = false, holo = false, decal = null, extra = {}, mov
         vec4 w=M*vec4(pos,1.); vec3 n=normalize(mat3(M)*nor); float g=col.a;
         if(aUv.z<0.){ float r=abs(floor(w.z/ROW+.5)), a=uLit-r; g*=a<0.?.02:(a<.5?.35+.65*step(.5,fract(sin(floor(uTime*24.)+r)*43.)):1.); }
         vL=lightAt(w.xyz,n)*(1.-min(1.,col.a)); vG=col.rgb*g*2.4; vA=col.rgb; vUv=vec3(aUv.xy,max(0.,aUv.z)); vF=haze(w.xyz,cameraPosition);
-        vM=w.z; gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `${COMMON}${DITHER} uniform sampler2D uPan,uWin,uDecal; varying vec3 vL,vG,vA,vUv; varying vec4 vF; varying float vM;
+        vM=w.xyz; vN=n; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `${COMMON}${DITHER} uniform sampler2D uPan,uWin,uDecal; varying vec3 vL,vG,vA,vUv; varying vec4 vF; varying vec3 vM,vN;
+      ${out ? '' : SHINE}
       void main(){
         #ifdef DECAL
-          float a=texture2D(uDecal,vUv.xy).a; if(a<.02) discard; float p=texture2D(uPan,vUv.xy*3.).g; vec3 c=vA*vL*(.6+p*.7)+vG;
+          float a=texture2D(uDecal,vUv.xy).a; if(a<.02) discard; float p=texture2D(uPan,vUv.xy*3.).r; vec3 c=vA*vL*(.6+p*.7)+vG;
         #else
-          float a=1.; vec3 p=texture2D(uPan,vUv.xy/${out ? '46.' : '15.'}).rgb, q=texture2D(uPan,vUv.yx/${out ? '390.' : '117.'}).rgb; vec3 c=vA*vL*p*(q.g*1.15+.12)*2.6+vG;
-          if(vUv.z>0.){ vec3 w=texture2D(uWin,vUv.xy/vec2(${out ? '104.,52.' : '58.,40.'})).rgb; c+=w*vUv.z*(.5+q.g)*1.35; }
+          float a=1.; vec3 p=texture2D(uPan,vUv.xy/${out ? '46.' : '15.'}).rgb, q=texture2D(uPan,vUv.yx/${out ? '390.' : '117.'}).rgb; vec2 sl=p.gb-.502; float hi=clamp(1.+sl.y*2.6+sl.x*.9,.25,2.2); vec3 c=vA*vL*p.r*(q.r*1.3+.05)*2.9*hi+vG;
+          ${out ? 'vec3 Vo=normalize(vM-cameraPosition), Ho=normalize(SUN-Vo); c+=vec3(1.,.9,.75)*pow(max(0.,dot(normalize(vN+vec3(sl.x,sl.y,sl.x)*.25),Ho)),40.)*.55*step(0.,dot(vN,SUN))*p.r;' : 'c+=shine(vM,normalize(vN),sl,p.r,vA)*(1.-min(1.,dot(vG,vec3(1.))));'}
+          if(vUv.z>0.){ vec3 w=texture2D(uWin,vUv.xy/vec2(${out ? '70.,36.' : '58.,40.'})).rgb; c+=w*vUv.z*(.5+q.r)*1.5; }
         #endif
-        ${out ? '' : `float e=exp(-abs(vM-MOUTH)*.55)*uDoor; c+=vec3(.25,.75,1.3)*e*.9;`}
+        ${out ? '' : `float e=exp(-abs(vM.z-MOUTH)*.55)*uDoor; c+=vec3(.25,.75,1.3)*e*.9;`}
         c=mix(c,vF.rgb,vF.a); gl_FragColor=vec4(film(c),a);
         #include <colorspace_fragment>
         gl_FragColor.rgb+=dith();
@@ -120,15 +134,16 @@ export function mirrorFloor(marks) {
     vertexShader: `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `${COMMON}${LIGHT}${DITHER} uniform sampler2D uPan,uMarks; varying vec3 vW;
       void main(){ vec3 V=vW-cameraPosition; float d=length(V); V/=d; vec3 p=texture2D(uPan,vW.xz/24.).rgb, q=texture2D(uPan,vW.zx/190.).rgb;
-        vec4 m=texture2D(uMarks,vec2(vW.x/360.+.5,(vW.z+420.)/720.)); vec3 alb=mix(vec3(.040,.044,.052)*(.45+p*1.0),m.rgb,m.a*.8*(.6+.4*p.r));
+        vec4 m=texture2D(uMarks,vec2(vW.x/360.+.5,(vW.z+420.)/720.)); vec3 alb=mix(vec3(.034,.038,.046)*(.45+p.r*1.0),m.rgb,m.a*.8*(.6+.4*p.r));
         vec3 c=alb*lightAt(vW,vec3(0.,1.,0.))*1.5;
-        vec3 R=vec3(V.x,-V.y,V.z); R.xz+=(p.rg-.6)*.018; vec3 hit=vW+R*(TOP/R.y); float dist=TOP/R.y; vec3 r=vec3(0.);
+        vec3 R=vec3(V.x,-V.y,V.z); R.xz+=(p.gb-.502)*.10+(q.r-.6)*.012; vec3 hit=vW+R*(TOP/R.y); float dist=TOP/R.y; vec3 r=vec3(0.);
         float w=1.6+dist*.011, a=abs(fract(hit.z/ROW+.5)-.5)*ROW; float inX=smoothstep(178.,150.,abs(hit.x));
         r+=vec3(1.,1.1,1.2)*smoothstep(w+1.6,w*.35,a)*inX*rowOn(hit.z)*step(MOUTH,hit.z)*step(hit.z,300.)*min(1.,3.4/w)*3.2;
-        if(hit.z<MOUTH){ float t=(MOUTH-vW.z)/R.z; vec3 h=vW+R*t; float q2=6.+t*.10, in2=smoothstep(${f(H.mx)}+q2,${f(H.mx)}-q2,abs(h.x))*smoothstep(${f(H.m1)}+q2,${f(H.m1)}-q2*2.,h.y); r=mix(vec3(.02,.025,.03)*rowOn(-400.),vec3(.16,.32,.58)*(1.15-h.y/260.)*uDoor,in2*uDoor); }
+        if(hit.z<MOUTH){ float t=(MOUTH-vW.z)/R.z; vec3 h=vW+R*t; float q2=6.+t*.10, in2=smoothstep(${f(H.mx)}+q2,${f(H.mx)}-q2,abs(h.x))*smoothstep(${f(H.m1)}+q2,${f(H.m1)}-q2*2.,h.y); r=mix(vec3(.02,.025,.03)*rowOn(-400.),vec3(.10,.17,.28)*(1.15-h.y/260.)*uDoor,in2*uDoor); }
         vec2 s=vW.xz+R.xz*(BELLY/R.y); float sh=under(s,3.+dist*.02); vec3 hull=vec3(.028,.03,.034)*rowOn(s.y); vec2 b=(s-vec2(0.,uShip.z${f(S.bay)}))/vec2(17.,34.); hull+=vec3(2.6,1.5,.65)*uBay*smoothstep(1.35,.6,max(abs(b.x),abs(b.y)));
         hull+=vec3(1.6,1.5,1.2)*uBeam*exp(-length(s-vec2(uShip.x,uShip.z-6.))*.09); r=mix(r,hull,sh);
-        float fr=.16+.84*pow(1.-max(0.,-V.y),2.6); c+=r*fr*(.45+.75*p.g)*(1.-m.a*.5);
+        float fr=.16+.84*pow(1.-max(0.,-V.y),2.6); c+=r*fr*(.35+.95*p.r)*(1.-m.a*.5);
+        if(uJet>.001) for(int i=0;i<3;i++){ vec2 j=vW.xz-vec2(uShip.x,uShip.z-90.-float(i)*190.); j.x=abs(j.x)-26.; float e=dot(j,j); c+=vec3(.25,.7,1.5)*uJet*exp(-e*.0035)*(.8+.2*sin(uTime*37.+float(i)*2.)); }
         float bl=exp(-abs(vW.z-MOUTH)*.5)*uDoor; c+=vec3(.25,.75,1.3)*bl;
         vec4 F=haze(vW,cameraPosition); c=mix(c,F.rgb,F.a); gl_FragColor=vec4(film(c),1.);
         #include <colorspace_fragment>
@@ -141,6 +156,7 @@ export function sky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(50, 40, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: U,
     vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }`,
     fragmentShader: `${COMMON}${HASH}${DITHER} varying vec3 vD;
+      float ring(float r){ return smoothstep(1.28,1.34,r)*smoothstep(2.18,2.10,r)*(.35+.65*n1(r*46.))*(1.-.92*smoothstep(.022,.010,abs(r-1.80)))*(.5+.5*n1(r*9.+3.)); }
       float fbm(vec2 p){ float a=0.,k=.5; for(int i=0;i<4;i++){ a+=k*n2(p); p=p*2.17+7.3; k*=.5; } return a; }
       void main(){ vec3 d=normalize(vD); vec3 c=vec3(0.); vec3 P=normalize(vec3(.24,-.03,-1.)); float R=.30, pd=dot(d,P), s=length(cross(d,P));
         if(pd>0.&&s<R){ vec3 X=normalize(cross(vec3(0.,1.,0.),P)), Y=cross(P,X); vec2 q=vec2(dot(d,X),dot(d,Y))/R; float z=sqrt(max(0.,1.-dot(q,q))); vec3 n=normalize(X*q.x+Y*q.y-P*z);
@@ -149,7 +165,11 @@ export function sky() {
           float l=dot(n,normalize(vec3(-.80,.42,.42))), day=smoothstep(-.12,.45,l); c=g*day*1.15; float t=smoothstep(.0,-.2,l); c+=vec3(1.,.62,.25)*t*smoothstep(.66,.8,n2(u*46.))*smoothstep(.5,.62,sea)*.5; c+=vec3(.20,.48,1.)*pow(1.-z,2.6)*(.08+day)*1.1;
         } else { float h=pd>0.?exp(-(s-R)*46.):0.; c+=vec3(.16,.42,1.)*h*.55*smoothstep(-.5,.6,dot(normalize(d-P*pd),normalize(vec3(-.8,.42,0.))));
           vec3 a=abs(d); vec2 uv=a.x>a.y&&a.x>a.z?d.yz/a.x:(a.y>a.z?d.xz/a.y:d.xy/a.z); uv*=62.; uv+=(a.x>a.y&&a.x>a.z?11.:(a.y>a.z?47.:83.))*sign(d.x+d.y+d.z); vec2 i=floor(uv), o=fract(uv)-.5; float k=h21(i); vec2 j=vec2(h21(i+3.1),h21(i+9.7))*.6-.3; float st=smoothstep(.10+.10*fract(k*77.),0.,length(o-j))*step(.70,k); c+=mix(vec3(.65,.8,1.),vec3(1.,.8,.6),fract(k*31.))*st*(.25+1.2*pow(fract(k*13.),5.));
-          c+=vec3(.022,.024,.04)*pow(n2(d.xy*3.+d.z*2.),3.)*2.; float su=dot(d,normalize(SUN)); c+=vec3(1.,.93,.8)*(smoothstep(.99965,.99985,su)*9.+pow(max(0.,su),900.)*1.1+pow(max(0.,su),50.)*.12); }
+          float bd=dot(d,normalize(vec3(.55,.62,.30))), cl=fbm(d.xy*3.2+d.z*2.1+4.), c2=fbm(d.zy*5.1-d.x*3.); float mw=exp(-bd*bd*9.)*smoothstep(.25,.85,cl); c+=(mix(vec3(.10,.05,.20),vec3(.05,.17,.24),c2)*1.0+vec3(.42,.16,.13)*pow(cl*c2*1.9,3.))*mw*.8;
+          vec3 Mn=normalize(vec3(-.62,.40,-.80)); float ms=length(cross(d,Mn)); if(dot(d,Mn)>0.&&ms<.030){ vec3 mx=normalize(cross(vec3(0.,1.,0.),Mn)); vec2 mq=vec2(dot(d,mx),dot(d,cross(Mn,mx)))/.030; float mz=sqrt(max(0.,1.-dot(mq,mq))); vec3 mn=normalize(mx*mq.x+cross(Mn,mx)*mq.y-Mn*mz); c=vec3(.62,.56,.50)*(.55+.6*n2(mq*4.+9.))*max(0.,dot(mn,normalize(vec3(-.80,.42,.42)))); }
+          float su=dot(d,normalize(SUN)); c+=vec3(1.,.93,.8)*(smoothstep(.99965,.99985,su)*9.+pow(max(0.,su),900.)*1.1+pow(max(0.,su),50.)*.12); }
+        // the planet's ring: a flat disc, in front of the planet on this side and behind it on the other
+        { vec3 N=normalize(vec3(-.30,.93,.36)); float dn=dot(d,N); if(abs(dn)>1e-4){ float D=1./R, t=dot(P*D,N)/dn; vec3 h=d*t-P*D; float rr=length(h); if(t>0.&&rr<2.2&&rr>1.2){ bool front=t<D*pd; if(front||s>=R){ vec3 Ls=normalize(vec3(-.80,.42,.42)); float along=dot(h,Ls), off=length(h-Ls*along); float shade=along<0.?smoothstep(.92,1.04,off):1.; float a=ring(rr)*.85; c=mix(c,vec3(.95,.80,.62)*(.75+.35*n1(rr*23.))*shade*.8,a); } } } }
         gl_FragColor=vec4(film(c),1.);
         #include <colorspace_fragment>
         gl_FragColor.rgb+=dith();
@@ -157,10 +177,10 @@ export function sky() {
 }
 
 /** Small lamps, as camera-facing squares. l: { p, c, s metres, k rule number, ph phase } */
-export function lamps(list, rule = '', out = false) {
+export function lamps(list, rule = '', out = false, head = '') {
   const P = [], C = [], K = []; for (const l of list) { P.push(...l.p); const c = new THREE.Color(l.c); C.push(c.r, c.g, c.b); K.push(l.s, l.ph ?? Math.random(), l.k || 0); }
   const m = new THREE.Mesh(quads([['aP', P, 3], ['aC', C, 3], ['aK', K, 3]]), new THREE.ShaderMaterial({ uniforms: U, defines: out ? { OUT: 1 } : {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `${QUAD} uniform float uPx; ${COMMON}${LIGHT} attribute vec3 aP,aC,aK; varying vec4 vC;
+    vertexShader: `${QUAD} uniform float uPx; ${COMMON}${LIGHT} attribute vec3 aP,aC,aK; varying vec4 vC; ${head}
       void main(){ vec3 c=aC,p=aP; float on=1.,ph=aK.y,key=aK.z; vec4 w=modelMatrix*vec4(p,1.); ${rule}
         vec4 mv=viewMatrix*w; float px=uPx*projectionMatrix[1][1]*aK.x*2./max(.2,-mv.z), dim=min(1.,px/3.4); vC=vec4(c,on*dim*dim*(1.-haze(w.xyz,cameraPosition).a*.8)); gl_Position=on<.01||mv.z>-.05?GONE:spread(projectionMatrix*mv,clamp(px,3.4,260.)); }`,
     fragmentShader: `varying vec4 vC; varying vec2 vQ; void main(){ float r=length(vQ-.5)*2.; if(r>1.) discard; float a=smoothstep(.30,.08,r)*1.2, h=pow(1.-r,2.8)*.62; gl_FragColor=vec4((mix(vC.rgb,vec3(1.),.7)*a+vC.rgb*h)*vC.a,1.);
@@ -177,8 +197,32 @@ export class Steam {
       #include <colorspace_fragment>
       }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; }
   puff(p, v, life = 3, size = 2, a = .5) { const i = this.i; this.i = (i + 1) % this.n; this.a.aP.set([p.x, p.y, p.z], i * 3); this.a.aV.set([v.x, v.y, v.z], i * 3); this.a.aB.set([U.uTime.value, life, size, a], i * 4); this.dirty = true; }
-  jet(p, dir, n = 18, speed = 16, size = 1.6) { for (let i = 0; i < n; i++) this.puff(p, new THREE.Vector3().randomDirection().multiplyScalar(speed * .28).addScaledVector(dir, speed * (.4 + Math.random())), 2.2 + Math.random() * 2.6, size * (.6 + Math.random()), .42); }
+  jet(p, dir, n = 18, speed = 16, size = 1.6) { for (let i = 0; i < n; i++) this.puff(p, new THREE.Vector3().randomDirection().multiplyScalar(speed * .28).addScaledVector(dir, speed * (.4 + Math.random())), 2.2 + Math.random() * 2.6, size * (.6 + Math.random()), .75); }
   flush() { if (this.dirty) { for (const k in this.a) this.g.attributes[k].needsUpdate = true; this.dirty = false; } }
+}
+
+/** A soft cone or shaft of light in the haze. It fades towards its edges, its far end and your own head. */
+export function beam(geo, color, rule) {
+  return new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...U, uC: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+    vertexShader: `${COMMON} attribute float aT; varying vec3 vN,vP; varying float vT; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*normal); vT=aT; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `${COMMON} uniform vec3 uC; varying vec3 vN,vP; varying float vT; void main(){ vec3 V=vP-cameraPosition; float d=length(V), e=abs(dot(normalize(vN),V/d)), k=0.; ${rule} gl_FragColor=vec4(uC*k*e*e*smoothstep(2.,26.,d),1.);
+      #include <colorspace_fragment>
+    }` }));
+}
+/** An open cone from r1 at the start to r2 after length L, along -y. aT runs 0 to 1. */
+export function cone(r1, r2, L, seg = 20) { const g = new THREE.CylinderGeometry(r1, r2, L, seg, 1, true).translate(0, -L / 2, 0), p = g.attributes.position, t = new Float32Array(p.count); for (let i = 0; i < p.count; i++) t[i] = -p.getY(i) / L; g.setAttribute('aT', new THREE.BufferAttribute(t, 1)); return g; }
+
+/** Hot sparks that fall and bounce off nothing, for the docking arms. */
+export class Sparks {
+  constructor(n = 700) { this.n = n; this.i = 0; const a = this.a = { aP: new Float32Array(n * 3), aV: new Float32Array(n * 3), aB: new Float32Array(n * 2).fill(-99) }; const g = this.g = quads(Object.entries(a).map(([k, v]) => [k, v, v.length / n])); for (const k in a) g.attributes[k].setUsage(THREE.DynamicDrawUsage);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${QUAD} uniform float uTime,uPx; attribute vec3 aP,aV; attribute vec2 aB; varying vec4 vC;
+      vec3 at(float t){ return aP+aV*(1.-exp(-t*.9))/.9-vec3(0.,4.9*t*t,0.); }
+      void main(){ float t=uTime-aB.x,u=t/aB.y; if(u<0.||u>1.){ gl_Position=GONE; vC=vec4(0.); return; } vec4 a=projectionMatrix*viewMatrix*vec4(at(t),1.), b=projectionMatrix*viewMatrix*vec4(at(max(0.,t-.17)),1.); if(a.w<1.||b.w<1.){ gl_Position=GONE; vC=vec4(0.); return; }
+        vec2 q=(a.xy/a.w-b.xy/b.w)*uVp; float l=length(q); vec2 dr=l>.01?q/l:vec2(1.,0.), sd=vec2(-dr.y,dr.x); float w=clamp(uPx*projectionMatrix[1][1]*.5/a.w,2.,12.); vQ=position.xy+.5; vec4 m=mix(b,a,position.x+.5); m.xy+=(dr*position.x*w+sd*position.y*w)*2./uVp*m.w; vC=vec4(mix(vec3(1.,.52,.16),vec3(1.,.16,.02),u),(1.-u)*1.15*(.7+.3*sin(aB.x*900.+uTime*50.))); gl_Position=m; }`,
+      fragmentShader: `varying vec4 vC; varying vec2 vQ; void main(){ float r=abs(vQ.y-.5)*2.; gl_FragColor=vec4(vC.rgb*vC.a*(1.-r)*(1.-r)*1.5*vQ.x*vQ.x,1.);
+      #include <colorspace_fragment>
+      }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; }
+  burst(p, dir, n = 90, speed = 26) { const v = new THREE.Vector3(); for (let k = 0; k < n; k++) { const i = this.i; this.i = (i + 1) % this.n; v.randomDirection().multiplyScalar(speed * (.1 + Math.random() ** 2 * 1.3)).addScaledVector(dir, speed * .5); this.a.aP.set([p.x, p.y + (Math.random() - .5) * 16, p.z + (Math.random() - .5) * 18], i * 3); this.a.aV.set([v.x, v.y, v.z], i * 3); this.a.aB.set([U.uTime.value + Math.random() * .25, 1 + Math.random() * 2.2], i * 2); } for (const k in this.a) this.g.attributes[k].needsUpdate = true; }
 }
 
 /** The thin skin of light that keeps the air in. It shows only when the doors open, and ripples round the hull. */

@@ -1,7 +1,7 @@
 // The Long Winter: a hauler 580 metres long. The nose is at z = 0 and the hull runs back along -z.
 import * as THREE from 'three';
 import { rand } from '../../js/kit.js';
-import { U, S, Shape, solid, lamps, lettering } from './light.js';
+import { U, S, Shape, solid, lamps, lettering, beam, cone } from './light.js';
 
 const HULL = '#c9c0ae', DARK = '#6d6a66', RED = '#8c2a1e', DEEP = '#3b3c40';
 // half width, half belly, belly height, lower shoulder, upper shoulder, half roof, roof height
@@ -47,6 +47,10 @@ export function buildShip() {
   const L = []; for (const s of [-1, 1]) { L.push({ p: [s * 31, 116, 3], c: '#ffe9c0', s: 10, k: 1 }, { p: [s * 31, 125, 3], c: '#ffe9c0', s: 8, k: 1 }, { p: [s * 73, 133, -140], c: s < 0 ? '#ff4030' : '#3cff8a', s: 3.2 }, { p: [s * 73, 133, -520], c: s < 0 ? '#ff4030' : '#3cff8a', s: 3.2 }); for (let i = 0; i < 27; i++) L.push({ p: [s * 32.5, 92.4, -106 - i * 17], c: '#ffd9a0', s: .8, k: 3, ph: i / 27 }); for (let i = 0; i < 9; i++) L.push({ p: [s * 20.5, 92, BAY.z0 + i * 8.5], c: '#ff5a30', s: .7, k: 2, ph: i / 9 }); }
   for (const [x, yy, z] of [[-9, 197, -168], [12, 201, -268], [-16, 199, -402], [0, 99, -72]]) L.push({ p: [x, yy, z], c: '#ff3a28', s: 2, k: 2, ph: 0 }); for (const [x, yy, q] of [[-30, 118, 15], [30, 118, 15], [-26, 146, 11], [26, 146, 11], [0, 130, 13]]) L.push({ p: [x, yy, -608], c: '#6cc4ff', s: q * 1.9 });
   g.lamps = lamps(L, 'if(key==1.) on=uBeam*(.8+uHail*1.6); else if(key==2.) on=pow(.5+.5*sin(uTime*2.6-ph*6.28),8.); else if(key==3.) on=.35+.65*pow(.5+.5*sin(uTime*1.6+ph*25.),6.);'); g.add(g.lamps);
+  // landing jets under the belly, headlight beams, and the shaft of light that falls from the open bay
+  const jets = new Shape(), glow = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const x = s * 26, z = -90 - i * 190; jets.tube(x, 90.6, z, 5.4, 4.4, 3.6, 1, '#6d6a66', { cap: false }, 14).tube(x, 91.2, z, 4, 4, .5, 1, '#8fdcff', { glow: .35 }, 14); const j = beam(cone(3.8, 7.5, 46, 14), '#4fb4ff', 'k=uJet*2.4*pow(1.-vT,2.2)*(.85+.15*sin(uTime*41.+vP.x+vP.z));'); j.position.set(x, 91, z); g.add(j); glow.push({ p: [x, 89, z], c: '#7fd0ff', s: 9 }); } g.add(jets.mesh(solid()), lamps(glow, 'on=uJet;'));
+  for (const s of [-1, 1]) { const m = beam(cone(3, 34, 330, 20), '#ffe6bd', 'k=uBeam*.30*pow(1.-vT,1.6)*(1.+uHail)*smoothstep(MOUTH-30.,MOUTH+40.,vP.z);'); m.position.set(s * 31, 121, 2); m.rotation.set(-Math.PI / 2 + .15, 0, 0); g.add(m); }
+  { const c = cone(17, 40, 92, 4), m = beam(c.rotateY(Math.PI / 4), '#ffb868', 'k=uBay*.34*pow(1.-vT,1.1);'); m.scale.set(1.2, 1, 2.6); m.position.set(0, 94, S.bay); g.add(m); }
   /** Moves the bow to a place and tells the light where it is. */
   g.place = (x, yy, z) => { g.position.set(x, yy, z); U.uShip.value.set(x, 0, z); }; g.open = k => { g.doors.forEach((m, i) => { m.position.x = (i ? 1 : -1) * 17.5 * k; m.position.y = -1.4 * Math.min(1, k * 6); }); };
   g.tris = b.i.length / 3; return g;
