@@ -26,6 +26,8 @@ Everything you touch is within an arm's length of where you start. If you wait, 
 - `js/sound.js`: places sounds around your head. Far ones arrive late and dull, and the ship is silent until her bow is in the air.
 - `js/main.js`: the story, your hands and the frame loop.
 
+Metal mirrors the ceiling lights, the floor and the open mouth by tracing a few planes in the shader. If a headset cannot keep up for several seconds, only those reflections on the walls and hull are switched off.
+
 All shapes and textures are made in code. three.js is shared from `../vendor/`. When a script changes, raise `?v=` and the version number in `index.html`. Add `?test` to the address to step the world by hand from the console (`app.run(seconds)`).
 
 ## Sound
