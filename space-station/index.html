@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bay Nine</title>
+<meta name="description" content="Ride down into a space station the size of a city, open the doors of its hangar and bring in a ship 580 metres long with two light wands. For a VR headset, phone or computer.">
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><meta name="theme-color" content="#05080d">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05080d;color:#eef3f6;font:17px/1.5 "Segoe UI",Roboto,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#stage canvas{display:block;touch-action:none;outline:0}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:24px 20px max(24px,env(safe-area-inset-bottom));pointer-events:none;transition:opacity 1s,visibility 1s;background:linear-gradient(transparent 35%,rgba(5,8,13,.88) 88%)}
+.gone{opacity:0!important;visibility:hidden}
+h1{font-size:clamp(46px,10vw,92px);line-height:1;font-weight:700;letter-spacing:-.02em;margin:0 0 12px;text-shadow:0 2px 30px #05080d}
+p{margin:0 0 18px;max-width:34em;text-wrap:balance}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;opacity:0;pointer-events:none;transition:opacity .6s}.ready:not(.gone) .row{opacity:1;pointer-events:auto}
+button{font:inherit;font-weight:600;font-size:18px;min-height:52px;padding:10px 30px;border-radius:8px;border:1px solid #ffb048;background:#ffb048;color:#1c1204;cursor:pointer;touch-action:manipulation;transition:opacity .3s,visibility .3s}
+button:hover{background:#ffc67c}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button.quiet{background:rgba(10,16,24,.72);color:#eef3f6}button.quiet:hover{background:rgba(30,42,56,.85)}button[hidden]{display:none}
+#load{width:200px;height:3px;border-radius:3px;background:rgba(238,243,246,.2);overflow:hidden;margin-bottom:16px;transition:opacity .6s}#bar{height:100%;background:#ffb048;transform:scaleX(0);transform-origin:left}.ready #load{opacity:0}
+#note{min-height:1.5em;margin:12px 0 0;font-size:15px}#ver{margin:0;font-size:13px;opacity:.7}
+#hud{position:fixed;left:0;right:0;bottom:max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none}#hud button{pointer-events:auto}#hud .gone{pointer-events:none}
+#act{min-width:220px;touch-action:none}#act.on{background:#fff;border-color:#fff}
+#say{margin:0;max-width:90vw;text-align:center;padding:7px 18px;border-radius:8px;background:rgba(5,8,13,.78);transition:opacity .5s,visibility .5s}
+#again{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;font-size:15px;min-height:44px;padding:8px 18px}.xr #hud,.xr #again{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","../js/kit.js":"../js/kit.js?v=4","./js/light.js":"./js/light.js?v=1","./js/ship.js":"./js/ship.js?v=1","./js/hangar.js":"./js/hangar.js?v=1","./js/outside.js":"./js/outside.js?v=1","./js/sound.js":"./js/sound.js?v=1"}}</script></head>
+<body><div id="stage"></div>
+<main id="ui"><h1>Bay Nine</h1><p>Ride down into the station, open the hangar and bring in a ship 580 metres long. Turn the sound up, or wear headphones.</p>
+<div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div>
+<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Begin</button></div><p id="note" role="status"></p><p id="ver">Version 1</p></main>
+<div id="hud"><p id="say" class="gone" role="status"></p><button id="act" class="gone"></button></div><button id="again" class="quiet gone">Start again</button>
+<script type="module" src="./js/main.js?v=1"></script></body></html>
