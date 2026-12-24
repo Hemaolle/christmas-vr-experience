@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { quads, QUAD, HASH } from '../../js/kit.js';
 
 /** The hangar, in metres. The mouth faces -z. The platform hovers at x = 0, z = 0. */
-export const H = { x: 180, y: 240, mouth: -420, back: 300, mx: 160, m0: 14, m1: 214, row: 40, deck: 66, roof: 262, top: 346 };
+export const H = { x: 180, y: 240, mouth: -420, back: 300, mx: 160, m0: 14, m1: 234, axis: 128, ring: -440, row: 40, deck: 66, roof: 262, top: 346 };
 /** The ship, measured from its own origin: the nose is at z = 0 and the hull runs back towards -z. */
 export const S = { len: 580, half: 72, belly: 94, dock: 205, bay: -235 };
 
@@ -12,11 +12,11 @@ export const U = {
   uLit: { value: 0 },      // how far the ceiling lights have come on, in rows
   uDoor: { value: 0 },     // 0 closed, 1 open
   uShip: { value: new THREE.Vector3(0, 0, -4000) }, uBeam: { value: 0 }, uBay: { value: 0 }, uAlarm: { value: 0 }, uIn: { value: 0 }, uPad: { value: new THREE.Vector3(0, 340, 0) }, uHail: { value: 0 },
-  uJet: { value: 0 }, uFine: { value: 1 }, uPan: { value: null }, uWin: { value: null },
+  uJet: { value: 0 }, uFine: { value: 1 }, uSpin: { value: 0 }, uLock: { value: 0 }, uPan: { value: null }, uWin: { value: null },
 };
 const f = n => n.toFixed(1);
 const COMMON = /* glsl */`
-uniform float uTime,uLit,uDoor,uBeam,uBay,uAlarm,uIn,uHail,uJet,uFine; uniform vec3 uShip,uPad;
+uniform float uTime,uLit,uDoor,uBeam,uBay,uAlarm,uIn,uHail,uJet,uFine,uSpin,uLock; uniform vec3 uShip,uPad;
 const float MOUTH=${f(H.mouth)}, TOP=${f(H.y)}, ROW=${f(H.row)}, BELLY=${f(S.belly)};
 float rowOn(float z){ return smoothstep(-.6,.6,uLit-abs(z)/ROW); }
 /** 1 where the ship is overhead. */
@@ -32,6 +32,7 @@ vec3 inside(vec3 p, vec3 n){
   c+=on*mix(vec3(.030,.042,.060),vec3(.66,.72,.78),smoothstep(-.25,1.,n.y))*(1.-.85*sh)*(.45+.55*smoothstep(0.,210.,p.y)); c+=on*vec3(.16,.19,.22)*max(0.,-n.x*sign(p.x))*(.25+.75*smoothstep(20.,215.,p.y))*(1.-.6*sh);
   c+=on*vec3(.060,.072,.088)*max(0.,-n.y);                                            // light thrown back up by the floor
   float a=exp(-(p.z-MOUTH)*.0065)*uDoor; c+=vec3(.17,.31,.52)*a*(.18+.78*max(0.,-n.z));
+  c+=vec3(1.2,.62,.16)*uLock*exp(-abs(p.z-MOUTH)*.016);
   c+=vec3(1.2,.30,.05)*uAlarm*(.5+.5*sin(uTime*3.6+p.x*.02))*exp(-abs(p.z-MOUTH)*.012);
   c+=on*vec3(.30,.135,.045)*exp(-p.y*.030)*smoothstep(110.,178.,abs(p.x))*(.35+.65*max(0.,-n.x*sign(p.x)))*(.6+.4*cos((p.z+10.)*.0785));   // warm light at the foot of the walls
   if(uJet>.001){ float zz=p.z-uShip.z; for(int i=0;i<3;i++) c+=spot(p,n,vec3(uShip.x,BELLY-8.,uShip.z-90.-float(i)*190.),vec3(.35,.85,1.9)*uJet,.0007); }
@@ -87,7 +88,7 @@ const SHINE = /* glsl */`vec3 shine(vec3 p, vec3 n, vec2 sl, float paint, vec3 t
   if(uFine<.5||p.y>262.||p.z<MOUTH) return vec3(0.); vec3 V=normalize(p-cameraPosition), R=reflect(V,n); R+=vec3(sl.x,sl.y,sl.x)*.22; float fr=.10+.90*pow(1.-abs(dot(V,n)),3.); vec3 r=vec3(0.);
   if(R.y>.03){ float t=(TOP-17.-p.y)/R.y; vec3 h=p+R*t; float w=1.7+t*.016, a=abs(fract(h.z/ROW+.5)-.5)*ROW; r+=vec3(1.,1.1,1.2)*smoothstep(w+3.,w*.2,a)*smoothstep(172.,150.,abs(h.x))*rowOn(h.z)*step(MOUTH,h.z)*step(h.z,300.)*min(1.,4./w)*2.6*step(0.,t); }
   else if(R.y<-.03){ float t=-p.y/R.y; vec3 h=p+R*t; float on=rowOn(h.z); r+=vec3(.05,.06,.075)*on+vec3(1.3,.72,.2)*exp(-abs(abs(h.x)-81.)*.35)*on*.8*step(MOUTH,h.z); r+=vec3(.12,.24,.42)*uDoor*exp(-max(0.,h.z-MOUTH)*.010); }
-  if(R.z<-.05){ float t=(MOUTH-p.z)/R.z; vec2 h=p.xy+R.xy*t; float q=8.+t*.08; r+=vec3(.20,.46,.85)*uDoor*smoothstep(160.+q,160.-q,abs(h.x))*smoothstep(214.+q,214.-q,h.y)*smoothstep(0.,30.,h.y)*.8; }
+  if(R.z<-.05){ float t=(MOUTH-p.z)/R.z; vec2 h=p.xy+R.xy*t; float q=8.+t*.08; r+=vec3(.20,.46,.85)*uDoor*smoothstep(160.+q,160.-q,abs(h.x))*smoothstep(234.+q,234.-q,h.y)*smoothstep(0.,30.,h.y)*.8; }
   return r*fr*mix(vec3(1.),tint*1.6,.35)*(.25+paint)/(1.+length(p-cameraPosition)*.0045); }`;
 const DITHER = `float dith(){ return (fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/200.; }`;
 /**
@@ -158,7 +159,8 @@ export function sky() {
     fragmentShader: `${COMMON}${HASH}${DITHER} varying vec3 vD;
       float ring(float r){ return smoothstep(1.28,1.34,r)*smoothstep(2.18,2.10,r)*(.35+.65*n1(r*46.))*(1.-.92*smoothstep(.022,.010,abs(r-1.80)))*(.5+.5*n1(r*9.+3.)); }
       float fbm(vec2 p){ float a=0.,k=.5; for(int i=0;i<4;i++){ a+=k*n2(p); p=p*2.17+7.3; k*=.5; } return a; }
-      void main(){ vec3 d=normalize(vD); vec3 c=vec3(0.); vec3 P=normalize(vec3(.24,-.03,-1.)); float R=.30, pd=dot(d,P), s=length(cross(d,P));
+      void main(){ vec3 d=normalize(vD); { float a=cos(uSpin), b=sin(uSpin); d.xy=vec2(a*d.x+b*d.y,-b*d.x+a*d.y); } vec3 c=vec3(0.);   // the station turns, so the sky does
+        vec3 P=normalize(vec3(.24,-.03,-1.)); float R=.30, pd=dot(d,P), s=length(cross(d,P));
         if(pd>0.&&s<R){ vec3 X=normalize(cross(vec3(0.,1.,0.),P)), Y=cross(P,X); vec2 q=vec2(dot(d,X),dot(d,Y))/R; float z=sqrt(max(0.,1.-dot(q,q))); vec3 n=normalize(X*q.x+Y*q.y-P*z);
           vec2 u=vec2(q.x+uTime*.0004,q.y*1.5+q.x*.5)/(.42+z*.6); float cl=fbm(u*4.+fbm(u*3.)*1.7), sea=fbm(u*2.3+31.);
           vec3 g=mix(vec3(.02,.10,.24),vec3(.20,.17,.10),smoothstep(.50,.60,sea)); g=mix(g,vec3(.85,.9,.95),smoothstep(.46,.74,cl)*.9); g=mix(g,vec3(.95),smoothstep(.72,.9,abs(q.y))*.6);

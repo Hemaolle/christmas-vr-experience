@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ss } from '../../js/kit.js';
 import { U, H, S, makeTextures, sky, Steam, Sparks, lamps } from './light.js';
 import { buildShip } from './ship.js';
-import { buildHangar, buildPlatform, buildWand, flyers } from './hangar.js';
+import { buildHangar, buildPlatform, buildWand, buildRing, flyers } from './hangar.js';
 import { buildTop, buildShaft, buildPiers } from './outside.js';
 import { Sound } from './sound.js';
 
@@ -37,7 +37,8 @@ const arm = (label, on = true) => { armed = on; if (label) $('#act').textContent
 /** One end of a clamp arm, for its sound and steam. */
 const armSpot = m => V(m.userData.s * 53, 99, m.userData.z);
 function reset() {
-  queue = []; tweens = []; state = 'top'; padY = H.top; drive = speed = 0; pull = 0; passed = crossing = landed = riding = false; flockAt = -1; rows = -1; t0 = time; for (const k of ['uLit', 'uDoor', 'uBeam', 'uBay', 'uAlarm', 'uHail', 'uJet']) U[k].value = 0; U.uBeam.value = 1; world.hangar.gates.forEach(m => { m.visible = false; m.material.uniforms.uK.value = 0; }); ship.open(0); world.hangar.gape(0); world.hangar.arms.forEach(m => world.hangar.clamp(m, 0)); pad.again.visible = false; pad.gates.forEach(m => { m.position.y = 0; }); arm('', false); hint.say('');
+  hornDone = jets = locked = caught = going = inside = false; roll = -165 * DEG; turn = wheel = 0; world.ring.hold(0); world.ring.wheel.rotation.z = 0; world.heavens.rotation.z = 0; world.heavens.position.set(0, 0, 0);
+  queue = []; tweens = []; state = 'top'; padY = H.top; drive = speed = 0; pull = 0; passed = crossing = landed = riding = false; flockAt = -1; rows = -1; t0 = time; for (const k of ['uLit', 'uDoor', 'uBeam', 'uBay', 'uAlarm', 'uHail', 'uJet', 'uSpin', 'uLock']) U[k].value = 0; U.uBeam.value = 1; world.hangar.gates.forEach(m => { m.visible = false; m.material.uniforms.uK.value = 0; }); ship.open(0); world.hangar.gape(0); world.hangar.arms.forEach(m => world.hangar.clamp(m, 0)); pad.again.visible = false; pad.gates.forEach(m => { m.position.y = 0; }); arm('', false); hint.say('');
 }
 function begin() { if (started) return; started = true; t0 = time; $('#ui').classList.add('gone'); intro(); }
 function intro() {
@@ -54,27 +55,43 @@ function descend() {
   // the lights come on row by row once you hang below the ceiling
   later(10.5, () => { over(11.5, k => { U.uLit.value = -.7 + k * 12.2; }); });
 }
-function arrive() { state = 'deck'; z = -1350; ship.place(0, 0, z); U.uBeam.value = 0; later(1.2, () => { line('Pull the lever to open the doors', 'Open the doors'); arm('Pull the lever'); see(0, -.05); }); }
+function arrive() { state = 'deck'; z = -1350; ship.place(0, 0, z, roll); U.uBeam.value = 0; later(1.2, () => { line('Pull the lever to open the doors', 'Open the doors'); arm('Pull the lever'); see(0, -.05); }); }
 function openDoors() {
   state = 'opening'; see(0, .10); const M = V(0, 120, H.mouth); sound.score(.55, .22, 0, 3); glide(U.uAlarm, 1, 1); for (const s of [0, 7.5]) sound.play('siren', { at: V(0, 200, H.mouth), gain: .75, delay: s });
   later(2.6, () => { sound.hush(.25, 9); sound.play('doors', { at: M, gain: 2.3, late: .3 }); for (const s of [-1, 0, 1]) steam.jet(V(s * 60, 16, H.mouth + 12), V(0, .3, 1), 14, 20, 8); over(13.6, k => { const e = clamp((k * 13.6 - 1.3) / 12.3, 0, 1); world.hangar.gape(e < .5 ? 2 * e * e : 1 - 2 * (1 - e) ** 2); U.uDoor.value = ss(.02, .85, e); }); });
   later(9, () => glide(U.uBeam, 1, 2.5)); later(12.5, () => sound.play('horn', { at: V(0, 130, H.mouth), gain: 1.1 }));
-  world.hangar.gates.forEach((m, i) => later(15 + i * .45, () => { m.visible = true; m.userData.off = false; glide(m.material.uniforms.uK, 1, .7); }));
-  later(18, () => { glide(U.uAlarm, .0, 3); state = 'guide'; sound.score(.62, .55, 0, 4); line('Raise your light wands to bring her in', 'Hold the button to wave her in'); if (!inXR()) arm('Wave her in'); });
+  later(18, () => { glide(U.uAlarm, .0, 3); state = 'guide'; sound.score(.62, .55, 0, 4); line('Raise your light wands to bring her in', 'Wave her in'); if (!inXR()) arm('Wave her in'); });
 }
-const vmax = p => p < H.mouth - 240 ? 58 : 58 + (14 - 58) * ss(H.mouth - 240, H.mouth - 25, p);
+const vmax = p => locked ? PACE : 40 + (9 - 40) * ss(-860, -520, p), PACE = 8;
+/** Outside she rolls, because the station turns and she does not. The ring takes her bow, and they come to rest together. */
+function rolling(dt) {
+  const left = -roll / DEG; let want = 0; if (z < -560) want = Math.max(speed * .089, .5); else { const l = caught ? left : left - 16; want = l > 0 ? Math.min(2.7, Math.sqrt(l * .20)) : 0; if (caught) want = Math.max(want, .25); }
+  turn += (want - turn) * Math.min(1, dt * .8); roll = Math.min(0, roll + turn * DEG * dt); const step = Math.PI / 4, off = (roll - wheel) - Math.round((roll - wheel) / step) * step, near = ss(-720, HOLD - 20, z); wheel += SKY * (1 - near) * dt + near * (turn * DEG * dt + off * Math.min(1, dt * .9)); if (caught) wheel += off * Math.min(1, dt * 4);
+  if (z > -640 && !inside) { inside = true; hint.say(''); sound.score(.18, .95, 0, 3); see(0, .12); }
+  if (!caught && !grabbing && z > HOLD - .4) { grabbing = true; sound.play('jaws', { gain: .8 }); over(4.2, k => world.ring.hold(ease(k), wheel - roll), () => { grabbing = false; caught = true; sound.hush(.4, 3); sound.play('clamp1', { at: V(0, H.axis, H.mouth), gain: 1.5, rate: .8, late: 0 }); buzz(null, .8, 260); sound.play('turn', { gain: .75, delay: .5 }); }); }
+  if (caught && roll > -.08 * DEG) lock();
+}
+let grabbing = false, lockedAt = 0;
+function lock() {
+  if (locked) return; locked = true; roll = turn = 0; wheel = Math.round(wheel / (Math.PI / 4)) * Math.PI / 4; sound.hush(.05, 5); sound.play('lock', { at: V(0, 120, H.mouth + 120), gain: 2.6, late: 0 }); over(.25, k => { U.uLock.value = k; }, () => over(7, k => { U.uLock.value = 1 - .75 * ease(k); })); buzz(null, 1, 700);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + .3, p = V(Math.cos(a) * 92, clamp(H.axis + Math.sin(a) * 92, 22, 228), H.mouth + 6); steam.jet(p, V(Math.cos(a) * -.2, Math.sin(a) * -.2, 1), 9, 26, 6); sparks.burst(p, V(0, 0, 1), 55, 34); }
+  later(4.5, () => { sound.play('jaws', { gain: .6, rate: .9 }); over(4.5, k => world.ring.hold(1 - ease(k), wheel - roll)); }); world.hangar.gates.forEach((m, i) => later(6 + i * .6, () => { m.visible = true; m.userData.off = false; glide(m.material.uniforms.uK, 1, .9); }));
+  release(); later(8.5, () => { going = false; sound.score(.6, .55, 0, 4); if (drive < .8) line('Locked. Raise your wands again to draw her in', 'She is locked in. Draw her in'); if (!inXR()) arm('Draw her in'); });
+}
 function sail(dt) {
-  const left = S.dock - z; let want = 0; if (state === 'guide') want = Math.min(vmax(z) * (.22 + .78 * drive), 2.2 + left * .16); if (state === 'settle') want = Math.max(.25, left * .30); speed += (want - speed) * Math.min(1, dt * (state === 'settle' ? 1.2 : .7)); z = Math.min(S.dock, z + speed * dt); ship.place(0, 0, z);
-  if (state === 'guide' && drive > .5 && hint.text && z > -1290) hint.say('');
+  const left = S.dock - z; let want = 0; if (drive > .8 || z > -760 && !locked) going = true; const push = going ? 1 : .22;
+  if (state === 'guide') want = locked ? (time - lockedAt > 8.6 && going || time - lockedAt > 40 ? Math.min(PACE * push, 1.6 + left * .14) : 0) : Math.min(vmax(z) * push, Math.max(0, HOLD - z) * .22 + (HOLD - z > .4 ? .25 : 0)); if (state === 'settle') want = Math.min(PACE, .22 + left * .16); speed += (want - speed) * Math.min(1, dt * (state === 'settle' ? 1.2 : .7)); z = Math.min(locked ? S.dock : HOLD, z + speed * dt); if (!locked) { lockedAt = time; if (z >= HOLD) speed = 0; rolling(dt); } ship.place(0, 0, z, roll);
+  if (state === 'guide' && going && !crossing && hint.text && (locked ? z > HOLD + 4 : z > -1290)) { hint.say(''); if (!inXR()) arm('', false); }
   for (const m of world.hangar.gates) if (m.visible && !m.userData.off && z > m.position.z - 6) { m.userData.off = true; over(.5, k => { m.material.uniforms.uK.value = (1 - k) * (1 + 2.5 * (k < .25)); }, () => { m.visible = false; }); }
   if (z > -60 && !jets) { jets = true; glide(U.uJet, .55, 5); }
   if (U.uJet.value > .4 && Math.random() < dt * 14) { const i = Math.random() * 3 | 0, s = Math.random() < .5 ? -1 : 1, q = z - 90 - i * 190; if (q > H.mouth + 20 && q < H.back - 10) steam.puff(tmp.set(s * 26, 2, q), tmp2.set((Math.random() - .5) * 34, 1.5, (Math.random() - .5) * 34), 3.4, 5, .22); }
-  if (!passed && z > H.mouth - 4) { passed = true; sound.play('veil', { at: V(0, 128, H.mouth), gain: 1.9 }); sound.score(.75, .75, .55, 2.5); see(0, .34); for (const [t, n, g] of [[5, 'groan1', 1], [12, 'groan3', .9], [19, 'groan2', 1.2], [27, 'groan1', 1], [34, 'groan3', 1.1]]) later(t, () => sound.play(n, { at: V((Math.random() - .5) * 90, 100, z - 60 - Math.random() * 90), gain: g, rate: .8 + Math.random() * .25 })); }
+  if (!passed && z > H.mouth - 4) { passed = true; sound.play('veil', { at: V(0, 128, H.mouth), gain: 1.9 }); sound.score(.75, .75, .55, 2.5); see(0, .34); for (const [t, n, g] of [[7, 'groan1', 1], [18, 'groan3', .9], [29, 'groan2', 1.2], [40, 'groan1', 1], [51, 'groan3', 1.1], [61, 'groan2', 1.1]]) later(t, () => sound.play(n, { at: V((Math.random() - .5) * 90, 100, z - 60 - Math.random() * 90), gain: g * .6, rate: .8 + Math.random() * .25 })); }
   if (z > -120 && !hornDone) { hornDone = true; sound.hush(.35, 4); sound.play('horn', { at: V(0, 120, z - 10), gain: 1.7, late: 0 }); sound.score(.8, .85, .85, 3); later(1, () => see(0, .62)); }
-  if (state === 'guide' && left < 62 && !crossing) { crossing = true; line('Cross your wands to stop her', 'Stop her here'); if (!inXR()) arm('Stop her'); later(16, halt); }
+  if (state === 'guide' && left < 62 && !crossing) { crossing = true; line('Cross your wands to stop her', 'Stop her here'); if (!inXR()) arm('Stop her'); later(20, halt); }
   if (state === 'settle' && left < .06) { z = S.dock; speed = 0; ship.place(0, 0, z); grip(); }
 }
-let hornDone = false, jets = false;
+let hornDone = false, jets = false, locked = false, caught = false, roll = 0, turn = 0, going = false, wheel = 0, inside = false;
+const DEG = Math.PI / 180, HOLD = H.ring + 4, SKY = 1.2 * DEG; // where the ring takes her bow, and how fast the station turns
 function halt() { if (state !== 'guide' || !crossing) return; state = 'settle'; glide(U.uJet, 1, 1.5); hint.say(''); arm('', false); buzz(null, .7, 200); sound.play('brake', { at: V(0, 110, -40), gain: 1.7, late: 0 }); sound.score(.5, .35, 0, 1.5); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) later(.6 + i * .5, () => steam.jet(V(s * 45, 98, 120 - i * 60), V(s * .3, -.6, .8), 9, 22, 5)); }
 function grip() {
   state = 'clamp'; later(8.2, () => glide(U.uJet, 0, 1.8)); see(-.65, .42); sound.score(.25, .12, 0, 1.2); const arms = [...world.hangar.arms].sort((a, b) => b.userData.z - a.userData.z);
@@ -90,7 +107,7 @@ function unseal() {
 function ride(to) { if (to) pad.gates.forEach(m => over(.8, k => { m.position.y = -1.1 * (1 - k); })); landed = false; see(0, to ? 0 : .28); travel(to, 15, () => { landed = to === 0; if (landed) { pad.gates.forEach(m => over(1, k => { m.position.y = -1.1 * k; })); line('The gates are open. Walk with the left stick', matchMedia('(pointer:fine)').matches ? 'Walk with W, A, S and D' : 'You are standing under the ship'); later(9, () => hint.say('')); } pad.again.visible = true; $('#again').classList.remove('gone'); arm(landed ? 'Ride up' : 'Ride down'); }); }
 /** The ship answers when you wave at her. */
 function hail() { if (time - hailAt < 5) return; hailAt = time; sound.play('reply', { at: V(0, 110, Math.max(z - 40, H.mouth)), gain: passed ? 1.2 : .6, late: .2 }); for (const t of [.05, .6]) later(t, () => over(.45, k => { U.uHail.value = Math.sin(k * Math.PI) * 1.6; })); }
-let dark = null; function again() { if (dark.visible) return; $('#again').classList.add('gone'); hint.say(''); sound.play('lever'); sound.score(0, 0, 0, .5); dark.visible = true; over(1.2, k => { dark.material.opacity = k; }, () => { reset(); hornDone = jets = false; rig.position.x = rig.position.z = 0; if (inXR()) needPose = true; intro(); over(1.6, k => { dark.material.opacity = 1 - k; }, () => { dark.visible = false; }); }); }
+let dark = null; function again() { if (dark.visible) return; $('#again').classList.add('gone'); hint.say(''); sound.play('lever'); sound.score(0, 0, 0, .5); dark.visible = true; over(1.2, k => { dark.material.opacity = k; }, () => { reset(); rig.position.x = rig.position.z = 0; if (inXR()) needPose = true; intro(); over(1.6, k => { dark.material.opacity = 1 - k; }, () => { dark.visible = false; }); }); }
 
 // ---------- hands ----------
 const hands = [0, 1].map(n => ({ n, ray: renderer.xr.getController(n), grip: renderer.xr.getControllerGrip(n), joints: renderer.xr.getHand(n), src: null, p: V(0, -9, 0), tip: V(0, -9, 0), was: V(), q: new THREE.Quaternion(), on: false, wand: null, raise: 0, hold: null }));
@@ -136,14 +153,16 @@ function frame(dt) {
   if (xr) { if (needPose) placeRig(); head.copy(camera.position).applyMatrix4(rig.matrixWorld); camera.getWorldQuaternion(headQ); readHands(dt); walk(dt); }
   else { drive += ((held && state === 'guide' && !crossing ? 1 : 0) - drive) * Math.min(1, dt * 3); if (keys.size) { const x = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), y = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0); if (x || y) move(x, y, dt); } if (gaze) { const k = 1 - Math.exp(-dt * 1.7); view.y += (gaze.y - view.y) * k; view.p += (gaze.p - view.p) * k; } rig.rotation.y = 0; camera.position.set(0, 1.62, 0); camera.rotation.set(view.p, view.y, 0, 'YXZ'); camera.updateMatrixWorld(true); head.set(rig.position.x, padY + 1.62, rig.position.z); camera.getWorldQuaternion(headQ); }
   sound.listen(head, fp.set(0, 0, -1).applyQuaternion(headQ), fq.set(0, 1, 0).applyQuaternion(headQ));
-  if (state === 'top' || state === 'ride') { const k = clamp((time - t0) / 95, 0, 1), e = 1 - (1 - k) ** 1.8; ship.place(-1500 * (1 - e) ** 1.5, 620 * (1 - e) + 40, -5200 + 3500 * e); }
+  if (state === 'top' || state === 'ride') { const k = clamp((time - t0) / 95, 0, 1), e = 1 - (1 - k) ** 1.8; ship.place(-1500 * (1 - e) ** 1.5, 620 * (1 - e) + 40, -5200 + 3500 * e, .5 - time * .012); }
   if (state === 'guide' || state === 'settle') sail(dt);
+  // the station turns: seen from in here, the sky wheels past the entrance. Outside it is held still, which is kinder to the stomach
+  if (padY < H.y) { U.uSpin.value = (U.uSpin.value + SKY * dt) % TAU; const a = U.uSpin.value; world.heavens.rotation.z = a; world.heavens.position.set(H.axis * Math.sin(a), H.axis * (1 - Math.cos(a)), 0); if (state !== 'guide' || locked) { if (!locked) wheel += SKY * dt; } } world.ring.wheel.rotation.z = wheel;
   // ceiling lights: each row strikes with its own thump, near ones first
   { const r = Math.floor(U.uLit.value + .5); if (r !== rows) { if (r > rows && r >= 0 && r < 11 && state === 'ride') for (const s of r ? [-1, 1] : [1]) if (s * r * 40 < H.back) sound.play('bank', { at: V(0, H.y - 6, s * r * 40), gain: s < 0 ? 1.5 : .8, rate: 1 - r * .035, late: .25 }); rows = r; } }
   // the sound of the engines comes only through air, so she is silent until her bow is inside
-  if (sound.ac) { const near = clamp(head.z, z - S.len, Math.min(z, S.dock)), d = Math.hypot(110 - head.y, near - head.z), inn = passed ? clamp((z - H.mouth) / 70, .25, 1) : 0, off = state === 'clamp' || state === 'free' ? .20 : state === 'settle' ? .55 : 1, g = inn * off * (.12 + .55 * Math.exp(-d / 150)); sound.set('engine', g, .5, 300 + 5200 * Math.exp(-d / 110)); const e = sound.loops.engine; if (e) sound.place(e.pan, tmp.set(0, 112, Math.max(near, H.mouth))); sound.set('air', padY > 256 ? .22 : .85, 1, padY > 256 ? 240 : 9000); rumble -= dt; if (g > .3 && rumble < 0 && state === 'guide') { rumble = .12; buzz(null, .12 + .15 * Math.random(), 90); } }
+  if (sound.ac) { const near = clamp(head.z, z - S.len, Math.min(z, S.dock)), d = Math.hypot(110 - head.y, near - head.z), inn = passed ? clamp((z - H.mouth) / 90, .2, 1) : 0, off = state === 'clamp' || state === 'free' ? .20 : state === 'settle' ? .55 : 1, g = inn * off * (.12 + .55 * Math.exp(-d / 150)); sound.set('engine', g, .5, 300 + 5200 * Math.exp(-d / 110)); const e = sound.loops.engine; if (e) sound.place(e.pan, tmp.set(0, 112, Math.max(near, H.mouth))); sound.set('air', padY > 256 ? .22 : .85, 1, padY > 256 ? 240 : 9000); rumble -= dt; if (g > .3 && rumble < 0 && state === 'guide') { rumble = .12; buzz(null, .12 + .15 * Math.random(), 90); } }
   // the hangar and the outside are never drawn together, except in the shaft
-  world.top.visible = padY > H.y - 6; world.hangar.visible = flock.visible = steam.mesh.visible = sparks.mesh.visible = padY < H.roof + 8; world.shaft.up.visible = padY > H.y; world.shaft.visible = padY > 80; world.piers.visible = world.top.visible || U.uDoor.value > 0; for (const m of far) m.visible = world.piers.visible; ship.visible = state !== 'deck'; if (flock.visible) fly();
+  world.top.visible = padY > H.y - 6; world.hangar.visible = flock.visible = steam.mesh.visible = sparks.mesh.visible = padY < H.roof + 8; world.shaft.up.visible = padY > H.y; world.shaft.visible = padY > 80; world.piers.visible = world.top.visible || U.uDoor.value > 0; world.heavens.visible = world.piers.visible; world.ring.visible = padY < H.roof && U.uDoor.value > 0; ship.visible = state !== 'deck'; if (flock.visible) fly();
   if (!hands.some(h => h.hold) && !tweens.some(w => w.pulling)) pull = armed || pull < .02 ? Math.max(0, pull - dt * 3) : Math.max(0, pull - dt * .9); pad.pull(pull); ring.visible = armed && state !== 'guide'; if (armed) { pad.knob(pull, ring.position); const k = 1 + .16 * Math.sin(time * 5); ring.scale.setScalar(k); ring.material.opacity = .55 + .3 * Math.sin(time * 5); }
   const hp = ship.position; pad.ship.visible = hp.z > -1500 && hp.z - S.len > -1900; pad.ship.position.copy(hp); pad.holo.visible = padY < 240; pad.you.position.set(0, padY, 0);
   hint.update(dt); steam.flush();
@@ -165,17 +184,17 @@ const KEY = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' }, k
 // ---------- setting up ----------
 function size() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.fov = clamp(2 * Math.atan(Math.tan(.60) / Math.min(1.2, camera.aspect)) * 57.3, 58, 88); camera.updateProjectionMatrix(); } addEventListener('resize', size); size();
 $('#begin').onclick = () => { sound.unlock(); begin(); };
-$('#vr').onclick = async () => { sound.unlock(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] }); needPose = true; await renderer.xr.setSession(s); renderer.xr.setFoveation(0); document.body.classList.add('xr'); release(); const t = hint.text; hint.say(''); begin(); if (t) later(.5, () => hint.say(t)); s.addEventListener('end', () => { document.body.classList.remove('xr'); for (const h of hands) { h.wand.visible = false; h.hold = null; } if (!landed) rig.position.x = rig.position.z = 0; lift = 0; if (state === 'guide' && !armed) arm(crossing ? 'Stop her' : 'Wave her in'); size(); }); s.addEventListener('visibilitychange', () => sound.suspend(s.visibilityState === 'hidden')); } catch (e) { console.warn(e); $('#note').textContent = 'VR could not start. Reload the page and try again.'; } };
+$('#vr').onclick = async () => { sound.unlock(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] }); needPose = true; await renderer.xr.setSession(s); renderer.xr.setFoveation(0); document.body.classList.add('xr'); release(); const t = hint.text; hint.say(''); begin(); if (t) later(.5, () => hint.say(t)); s.addEventListener('end', () => { document.body.classList.remove('xr'); for (const h of hands) { h.wand.visible = false; h.hold = null; } if (!landed) rig.position.x = rig.position.z = 0; lift = 0; if (state === 'guide' && !armed) arm(crossing ? 'Stop her' : locked ? 'Draw her in' : 'Wave her in'); size(); }); s.addEventListener('visibilitychange', () => sound.suspend(s.visibilityState === 'hidden')); } catch (e) { console.warn(e); $('#note').textContent = 'VR could not start. Reload the page and try again.'; } };
 document.addEventListener('visibilitychange', () => { if (!inXR()) sound.suspend(document.hidden); });
 let ring = null;
 /** Two more ships of the same yard, waiting a long way off. They share the first one's shape. */
-function sisters() { const hull = ship.children[0]; return [[-760, 150, -2900, .9], [980, -60, -3900, -2.2]].map(([x, y, q, a]) => { const m = new THREE.Mesh(hull.geometry, hull.material); m.position.set(x, y, q); m.rotation.y = a; far.push(m); return m; }); } const far = [];
+function sisters() { const hull = ship.children[0]; return [[-760, 150, -2900, .9], [980, -60, -3900, -2.2]].map(([x, y, q, a]) => { const m = new THREE.Mesh(hull.geometry, hull.material); m.position.set(x, y, q); m.rotation.y = a; return m; }); }
 async function load() {
   let done = 0; const bar = k => { done += k; $('#bar').style.transform = `scaleX(${Math.min(1, done)})`; }, breathe = () => new Promise(r => setTimeout(r)), sounds = sound.load(k => bar(k * .5));
   makeTextures(); bar(.05); await breathe(); const hangar = buildHangar(); bar(.12); await breathe(); ship = buildShip(); bar(.1); await breathe(); const top = buildTop(); bar(.1); await breathe(); const shaft = buildShaft(), piers = buildPiers(); pad = buildPlatform(); flock = flyers(GO + 54); bar(.08);
   for (const h of hands) { h.wand = buildWand(h.n ? '#ff7a2c' : '#ff7a2c'); h.wand.visible = false; scene.add(h.wand); }
   ring = new THREE.Mesh(new THREE.TorusGeometry(.075, .004, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffb048', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); pad.add(ring); dark = new THREE.Mesh(new THREE.SphereGeometry(.3, 12, 8), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, side: THREE.BackSide, depthTest: false, depthWrite: false })); dark.renderOrder = 30; dark.visible = false; dark.frustumCulled = false; camera.add(dark);
-  scene.add(sky(), hangar, ship, top, shaft, piers, pad, flock, steam.mesh, sparks.mesh, ...sisters()); world = { hangar, top, shaft, piers }; reset(); ready = true; await sounds; bar(1); document.body.classList.add('ready'); $('#ui').classList.add('ready');
+  scene.add(sky(), hangar, ship, top, shaft, piers, pad, flock, steam.mesh, sparks.mesh); const dock = buildRing(), heavens = new THREE.Group(); heavens.add(...sisters()); scene.add(dock, heavens); world = { hangar, top, shaft, piers, ring: dock, heavens }; reset(); ready = true; await sounds; bar(1); document.body.classList.add('ready'); $('#ui').classList.add('ready');
   if (navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false)) { $('#vr').hidden = false; $('#begin').classList.add('quiet'); $('#begin').textContent = 'Begin here'; } else if (/Quest|Oculus/.test(navigator.userAgent)) $('#note').textContent = 'VR needs a secure address that starts with https.';
 }
 let last = 0; const loop = t => { const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; frame(dt); };

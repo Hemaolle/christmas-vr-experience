@@ -1,5 +1,5 @@
 // Sound: recordings made by tools/sounds.py, placed in the hangar around your head.
-const ONCE = ['bank', 'lever', 'siren', 'doors', 'horn', 'reply', 'veil', 'brake', 'clamp1', 'clamp2', 'steam', 'groan1', 'groan2', 'groan3', 'bay', 'flyby'], LOOPS = { engine: 16, air: 18, hum: 6, score_low: 64, score_mid: 64, score_high: 64 }, PAD = .25;
+const ONCE = ['bank', 'lever', 'siren', 'doors', 'horn', 'reply', 'veil', 'brake', 'clamp1', 'clamp2', 'steam', 'groan1', 'groan2', 'groan3', 'bay', 'flyby', 'jaws', 'turn', 'lock'], LOOPS = { engine: 16, air: 18, hum: 6, score_low: 64, score_mid: 64, score_high: 64 }, PAD = .25;
 
 export class Sound {
   constructor() { this.buf = {}; this.loops = {}; this.want = { low: 0, mid: 0, high: 0 }; this.head = { x: 0, y: 0, z: 0 }; }
@@ -16,7 +16,8 @@ export class Sound {
   }
   startLoops() {
     if (this.loops.air || !this.ac) return; const ac = this.ac, t0 = ac.currentTime + .1;
-    for (const n in LOOPS) { if (!this.buf[n]) continue; const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); s.buffer = this.buf[n]; s.loop = true; s.loopStart = PAD; s.loopEnd = PAD + LOOPS[n]; g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 18000; s.connect(f).connect(g); let pan = null; if (n === 'engine') { pan = this.panner(); g.connect(pan).connect(this.fx); } else g.connect(n.startsWith('score') ? this.duck : this.fx); s.start(t0, PAD); this.loops[n] = { s, g: g.gain, f: f.frequency, pan }; }
+    for (const n in LOOPS) { if (!this.buf[n]) continue; const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); s.buffer = this.buf[n]; s.loop = true; s.loopStart = PAD; s.loopEnd = PAD + LOOPS[n]; if (n.startsWith('score')) s.playbackRate.value = .794; // four semitones lower, and slower with it
+      g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 18000; s.connect(f).connect(g); let pan = null; if (n === 'engine') { pan = this.panner(); g.connect(pan).connect(this.fx); } else g.connect(n.startsWith('score') ? this.duck : this.fx); s.start(t0, PAD); this.loops[n] = { s, g: g.gain, f: f.frequency, pan }; }
   }
   panner() { const p = this.ac.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; return p; }
   place(p, v) { const t = this.ac.currentTime; if (p.positionX) { p.positionX.setTargetAtTime(v.x, t, .03); p.positionY.setTargetAtTime(v.y, t, .03); p.positionZ.setTargetAtTime(v.z, t, .03); } else p.setPosition(v.x, v.y, v.z); }
