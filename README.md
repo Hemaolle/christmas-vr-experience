@@ -1,6 +1,6 @@
 # Christmas VR Experience
 
-Seven experiences for Meta Quest 2, phone and computer:
+Seven experiences for Meta Quest 2, phone and computer, and one party game without a headset:
 
 - **The Star and the Silent Forest**, at `/`
 - **Small Hours**, at `/small-hours/` ([notes](small-hours/README.md))
@@ -9,6 +9,7 @@ Seven experiences for Meta Quest 2, phone and computer:
 - **Bay Nine**, at `/space-station/` ([notes](space-station/README.md))
 - **The Chimney Run**, a game, at `/chimney-run/` ([notes](chimney-run/README.md))
 - **The Gingerbread Kitchen**, at `/gingerbread/` ([notes](gingerbread/README.md))
+- **All Around the Tree**, a game for everyone in the room, at `/around-the-tree/` ([notes](around-the-tree/README.md))
 
 ## The Star and the Silent Forest
 

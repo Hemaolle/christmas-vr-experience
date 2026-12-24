@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>All Around the Tree</title>
+<meta name="description" content="A cozy Christmas game for everyone in the room. One computer shows the snowy yard, and each person joins from their own phone.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="data:,"><meta name="theme-color" content="#101a38">
+<link rel="stylesheet" href="./style.css?v=1">
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","./js/host.js":"./js/host.js?v=1","./js/phone.js":"./js/phone.js?v=1","./js/net.js":"./js/net.js?v=1","./js/look.js":"./js/look.js?v=1","./js/world.js":"./js/world.js?v=1","./js/people.js":"./js/people.js?v=1","./js/game.js":"./js/game.js?v=1","./js/sound.js":"./js/sound.js?v=1"}}</script></head>
+<body><main id="app"></main>
+<script type="module">
+// A phone gets the controls, anything else gets the shared screen. ?screen forces the shared screen.
+const q = new URLSearchParams(location.search), phone = q.has('r') || (!q.has('screen') && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700);
+import(phone ? './js/phone.js' : './js/host.js').catch(e => { console.error(e); document.getElementById('app').textContent = 'The game could not load. Please reload the page.'; });
+</script>
+<noscript>This game needs JavaScript.</noscript></body></html>
