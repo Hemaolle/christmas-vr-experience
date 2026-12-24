@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The Chimney Run</title>
+<meta name="description" content="A Christmas game. Stand in a sleigh above the rooftops of an old town and throw presents down the chimneys. The streets get faster, snowmen throw snowballs, and there is always a score to beat. For a VR headset, phone or computer.">
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><meta name="theme-color" content="#0b1230">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0b1230;color:#fff3dc;font:17px/1.5 Georgia,"Times New Roman",serif;-webkit-user-select:none;user-select:none}
+#stage canvas{display:block;touch-action:none;outline:0}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:24px 20px max(24px,env(safe-area-inset-bottom));pointer-events:none;transition:opacity .8s,visibility .8s;background:linear-gradient(transparent 25%,rgba(12,10,34,.92) 80%)}
+.gone{opacity:0!important;visibility:hidden}
+h1{font-size:clamp(36px,8vw,64px);line-height:1.05;font-weight:700;font-style:italic;margin:0 0 12px;color:#ffdf90;text-wrap:balance;text-shadow:0 2px 22px #0b1230}
+p{margin:0 0 18px;max-width:33em;text-wrap:balance}#best:empty{display:none}#best{color:#ffce5a}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;opacity:0;pointer-events:none;transition:opacity .6s}.ready:not(.gone) .row{opacity:1;pointer-events:auto}
+button{font:inherit;font-size:19px;min-height:52px;padding:10px 30px;border-radius:99px;border:1px solid #f0c050;background:#f0c050;color:#33100c;cursor:pointer;touch-action:manipulation}
+button:hover{background:#ffd878}button:focus-visible{outline:3px solid #fff;outline-offset:3px}#ui button.quiet{background:rgba(30,16,40,.6);color:#fff3dc}button[hidden]{display:none}
+#load{width:200px;height:3px;border-radius:3px;background:rgba(255,243,220,.2);overflow:hidden;margin-bottom:16px;transition:opacity .6s}#bar{height:100%;background:#f0c050;transform:scaleX(0);transform-origin:left}.ready #load{opacity:0}
+#note{min-height:1.5em;margin:12px 0 0;font-size:15px}#ver{margin:0;font-size:13px;opacity:.7}
+#pick{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:12px;transition:opacity .4s,visibility .4s}
+#pick button{min-width:92px;min-height:60px;padding:8px 18px;border:3px solid transparent;color:#fff;font-weight:700;text-shadow:0 1px 3px #0008}#pick button:nth-child(1){background:#b51f1a}#pick button:nth-child(2){background:#137a40}#pick button:nth-child(3){background:#1c62b4}#pick button[aria-pressed=true]{border-color:#ffe9b0;transform:translateY(-6px)}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","../js/kit.js":"../js/kit.js?v=5","./js/light.js":"./js/light.js?v=1","./js/town.js":"./js/town.js?v=1","./js/sleigh.js":"./js/sleigh.js?v=1","./js/game.js":"./js/game.js?v=1","./js/sound.js":"./js/sound.js?v=1"}}</script></head>
+<body><div id="stage"></div>
+<main id="ui"><h1>The Chimney Run</h1><p>Stand in the sleigh, take a present and throw it down a chimney. The streets get faster. How far will you get before morning? Turn the sound on.</p><p id="best"></p>
+<div id="load" role="progressbar" aria-label="Loading"><div id="bar"></div></div>
+<div class="row"><button id="vr" hidden>Enter VR</button><button id="begin">Play</button></div><p id="note" role="status"></p><p id="ver">Version 1</p></main>
+<div id="pick" class="gone" role="group" aria-label="Present to throw"><button aria-pressed="true">Red</button><button aria-pressed="false">Green</button><button aria-pressed="false">Blue</button></div>
+<script type="module" src="./js/main.js?v=1"></script></body></html>
